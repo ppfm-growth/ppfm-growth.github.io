@@ -4,14 +4,14 @@ import { forces } from '../engine/forces.js';
 import { generate } from '../engine/generate.js';
 import { TEXT, UI, LANGS, FORCE } from './text.js';
 import { EXAMPLES } from './examples.js';
-import { mainChart, forceChart, residChart, paperChart, esc, RED, GREEN } from './chart.js';
-import { forcesPart, actionPart, mechPart, drawForces, forceRows, lead } from './forcesview.js';
+import { mainChart, forceChart, residChart, paperChart, esc, RED, GREEN, KINDS } from './chart.js';
+import { forcesPart, actionPart, mechPart, drawForces, forceRows, lead, glyph, bare } from './forcesview.js';
 import { mathml } from './mathml.js';
 import { number, cells } from './parse.js';
 
 const $ = s => document.querySelector(s), MAX = 1000, MIN = 7, KEY = 'ppfm-data';
 const CMP = [{ color: '#15202b', dash: '9 6' }, { color: '#6d7a87', dash: '2 6' }];
-const S = { lang: 'pt', rows: [], x: '', y: '', sel: null, cmp: [], res: null, points: [], state: 'empty', done: 0, bad: 0, over: false, view: 'forces', q: 'force', mass: 'm', lo: null, hi: null, cut: null, gen: null };
+const S = { lang: 'pt', rows: [], x: '', y: '', sel: null, cmp: [], res: null, points: [], state: 'empty', done: 0, bad: 0, over: false, view: 'forces', q: 'force', mass: 'm', lo: null, hi: null, cut: null, zoom: null, gen: null };
 const t = () => UI[S.lang], li = () => LANGS.indexOf(S.lang), name = id => TEXT[id].n[li()];
 const axis = k => S[k].trim() || k, locale = () => ({ pt: 'pt-BR', en: 'en-US', es: 'es' })[S.lang];
 
@@ -48,7 +48,7 @@ function changed(delay = 350) {
 }
 function load(rows, x = '', y = '', g = null) {
   S.gen = TEXT[g] ? g : null; source = null; $('#ungen').hidden = true;
-  S.over = rows.length > MAX; S.rows = rows.slice(0, MAX).map(r => [String(r[0] ?? ''), String(r[1] ?? '')]); S.x = x; S.y = y; S.sel = null; S.cmp = []; S.lo = S.hi = S.cut = null;
+  S.over = rows.length > MAX; S.rows = rows.slice(0, MAX).map(r => [String(r[0] ?? ''), String(r[1] ?? '')]); S.x = x; S.y = y; S.sel = null; S.cmp = []; S.lo = S.hi = S.cut = S.zoom = null;
   $('#xname').value = x; $('#yname').value = y; drawRows(); changed(0);
 }
 
@@ -88,22 +88,31 @@ function ctx() {
   const m = get(S.sel), r = analyse(m), [lo, hi] = span(), end = r?.G.at(-1).x, cut = r && S.cut !== null ? Math.max(r.G[0].x, Math.min(S.cut, end)) : end;
   return { r, T: FORCE[S.lang], ref: t().ref, refs: TEXT[m.id].r, name: name(m.id), X: axis('x'), Y: axis('y'), q: S.q, mass: S.mass, cut, fmt, plain, pct, num: tick, lo, hi, cmp: S.cmp.map((id, i) => ({ r: analyse(get(id)), name: name(id), ...CMP[i] })) };
 }
-const chartBox = () => { const w = $('.plot')?.clientWidth || 760, W = Math.max(340, Math.min(1000, w)); return { W, H: Math.round(S.view === 'forces' ? Math.max(430, Math.min(620, W * .72)) : Math.max(300, Math.min(560, W * .64))) }; };
+const chartBox = () => { const w = $('.plot')?.clientWidth || 760, W = Math.max(340, Math.min(1000, w)); return { W, H: Math.round(S.view === 'forces' ? Math.max(460, Math.min(680, W * .84)) : Math.max(300, Math.min(560, W * .64))) }; };
 const chartData = () => {
   const r = get(S.sel);
   return { points: S.points, main: curve(r), name: name(r.id), cmp: S.cmp.map((id, i) => ({ f: curve(get(id)), name: name(id), ...CMP[i] })), xName: axis('x'), yName: axis('y'), num: tick };
 };
-const forceData = () => { const T = FORCE[S.lang]; return { ...chartData(), r: analyse(get(S.sel)), short: T.short, force: T.gforce, label: T.main(name(S.sel)) }; };
+const forceData = () => { const T = FORCE[S.lang]; return { ...chartData(), r: analyse(get(S.sel)), short: T.short, nth: T.nth, zoom: analyse(get(S.sel)).multi ? S.zoom : null, force: T.gforce, label: T.main(name(S.sel)) }; };
 const showing = () => S.view === 'forces' && !!analyse(get(S.sel)); // the forces chart can be drawn
 function drawChart(first) {
   const r = get(S.sel), c = chartData(), F = showing(), out = F ? forceChart({ ...forceData(), ...chartBox() }) : mainChart({ ...c, ...chartBox(), others: S.res.ranked.filter(q => q.id !== S.sel && !S.cmp.includes(q.id)).map(q => ({ id: q.id, f: curve(q) })), label: t().chart(name(r.id)) });
   $('.plot').innerHTML = out.svg + '<div class="tip"></div>'; $('.plot').classList.toggle('draw', !!first);
-  $('.plot + .legend').innerHTML = legend(c, !F, F); $('.range').hidden = S.view !== 'forces';
+  drawZoom(F); $('.plot + .legend').innerHTML = F ? forceKey(c) : legend(c, true); $('.range').hidden = S.view !== 'forces';
   F ? hoverForces(out) : hover(out.s, out.m, r);
 }
-function legend(c, others, force) {
+// Several phases: the whole curve or one phase alone. The points crowd together and the force of the later phases is far smaller.
+function drawZoom(F) {
+  const r = F && analyse(get(S.sel)), T = FORCE[S.lang], on = r?.multi && r.sets?.length > 1; $('.zoom').hidden = !on; if (!on) return;
+  $('.zoom').innerHTML = `<div class="seg" role="group" aria-label="${T.stage}">${[T.whole, ...T.nth.slice(0, r.sets.length)].map((n, i) => `<button type="button" data-zoom="${i}" aria-pressed="${i === (S.zoom ?? -1) + 1}">${n}</button>`).join('')}</div>`;
+}
+function forceKey(c) { // the curves only when there is more than one; then what the colours of the points and of the strip mean
+  const r = analyse(get(S.sel)), T = FORCE[S.lang]; if (!r.sets) return c.cmp.length ? legend(c) : '';
+  return (c.cmp.length ? `${legend(c)}<li class="br"></li>` : '') + [...new Set(r.points.map(q => bare(q.id)))].map(id => `<li>${glyph(id, 0)}<b>${id}</b> ${T[id]}</li>`).join('') + '<li class="br"></li>' + KINDS.filter(k => r.stretches.some(q => q.kind === k)).map(k => `<li><i class="sw ${k}"></i>${T.short[k]}</li>`).join('');
+}
+function legend(c, others) {
   const key = (st, n) => `<li><svg viewBox="0 0 28 10" aria-hidden="true"><path d="M2 5h24" fill="none" stroke-linecap="round" ${st}/></svg>${esc(n)}</li>`;
-  return key(`stroke="${RED}" stroke-width="3"`, c.name) + c.cmp.map(q => key(`stroke="${q.color}" stroke-width="2.25" stroke-dasharray="${q.dash}"`, q.name)).join('') + (force ? key(`stroke="${GREEN}" stroke-width="2.5"`, FORCE[S.lang].gforce) : '') + (others ? key('stroke="var(--faint)" stroke-width="1.5"', t().others) : '');
+  return key(`stroke="${RED}" stroke-width="3"`, c.name) + c.cmp.map(q => key(`stroke="${q.color}" stroke-width="2.25" stroke-dasharray="${q.dash}"`, q.name)).join('') + (others ? key('stroke="var(--faint)" stroke-width="1.5"', t().others) : '');
 }
 function drawDetail() {
   if (S.view === 'fit') return drawResid();
@@ -114,12 +123,12 @@ function drawResid() {
   const r = get(S.sel), e = $('.rplot'); e.innerHTML = residChart({ points: S.points.map((p, i) => [p[0], p[1] - r.pred[i]]), W: Math.max(320, Math.min(1000, e.clientWidth || 700)), H: 230, num: tick, label: t().resid });
 }
 const place = (tip, x, y, b) => { tip.classList.add('on'); const w = tip.offsetWidth, h = tip.offsetHeight; tip.style.transform = `translate(${x + 14 + w > b.width ? x - 14 - w : x + 14}px, ${Math.max(0, Math.min(y - h / 2, b.height - h))}px)`; };
-function hoverForces({ s, m, sg, yC }) {
+function hoverForces({ s, m, sg, yB, yC }) {
   const svg = $('.plot svg'), tip = $('.tip'), cross = svg.querySelector('.cross'), r = analyse(get(S.sel)), T = FORCE[S.lang], W = svg.viewBox.baseVal.width;
   svg.onpointerleave = () => { tip.classList.remove('on'); cross.innerHTML = ''; };
   svg.onpointermove = e => {
     const b = svg.getBoundingClientRect(), k = b.width / W, x = s.x0 + ((e.clientX - b.left) / k - m.l) / (W - m.l - m.r) * (s.x1 - s.x0), q = r.G[Math.max(0, Math.min(r.G.length - 1, Math.round((x - r.G[0].x) / r.h)))], X = s.sx(q.x), Y = s.sy(q.y);
-    cross.innerHTML = `<line class="c-cross" x1="${X}" x2="${X}" y1="${m.t}" y2="${yC}"/><circle cx="${X}" cy="${Y}" r="4.5" fill="#fff" stroke="${RED}" stroke-width="2.5"/>${q.g === null ? '' : `<circle cx="${X}" cy="${sg(q.g)}" r="4.5" fill="#fff" stroke="${GREEN}" stroke-width="2.5"/>`}`;
+    cross.innerHTML = `<line class="c-cross" x1="${X}" x2="${X}" y1="${m.t}" y2="${yC}"/><circle cx="${X}" cy="${Y}" r="4.5" fill="#fff" stroke="${RED}" stroke-width="2.5"/>${q.g === null || sg(q.g) < yB || sg(q.g) > yC ? '' : `<circle cx="${X}" cy="${sg(q.g)}" r="4.5" fill="#fff" stroke="${GREEN}" stroke-width="2.5"/>`}`;
     tip.innerHTML = `${esc(axis('x'))}: <b>${fmt(q.x)}</b><br>${esc(axis('y'))}: <b>${fmt(q.y)}</b><br>${T.v}: <b>${fmt(q.v)}</b><br>${T.gforce}: <b>${fmt(q.g)}</b>`; place(tip, X * k, Y * k, b);
   };
 }
@@ -161,7 +170,7 @@ function render(first) {
   const el = $('#result'), T = t(); el.classList.remove('busy'); $('#gen').disabled = !(source ?? S).res; $('#dl').disabled = S.state !== 'ok' && !(S.state === 'busy' && S.res);
   const say = (h, p) => { el.innerHTML = `<div class="blank"><h1>${h}</h1><p>${p}</p></div>`; };
   if (S.res && S.state !== 'fail') {
-    el.innerHTML = `${headline()}<div class="top"><figure><p class="lead2"></p><div class="plot"></div><ul class="legend"></ul><div class="range"></div></figure><div class="ranking">${rankTable()}</div><section class="detail">${detail()}</section></div>`; drawRange(); drawChart(first); drawDetail();
+    el.innerHTML = `${headline()}<div class="top"><figure><p class="lead2"></p><div class="zoom" hidden></div><div class="plot"></div><ul class="legend"></ul><div class="range"></div></figure><div class="ranking">${rankTable()}</div><section class="detail">${detail()}</section></div>`; drawRange(); drawChart(first); drawDetail();
   } else if (S.state === 'busy') el.innerHTML = `<div aria-busy="true"><h1>${T.working}</h1><div class="meter"><i style="transform:scaleX(0)"></i></div><div class="top skel"><i style="height:420px"></i><i style="height:420px"></i></div></div>`;
   else if (S.state === 'few') say(T.few, T.fewd(S.points.length)); else if (S.state === 'flat') say(T.flat, T.flatd); else if (S.state === 'fail') say(T.fail, T.faild); else say(T.empty, T.emptyd);
 }
@@ -178,7 +187,7 @@ function setRange() {
   S.lo = same(lo, a) ? null : lo; S.hi = same(hi, b) ? null : hi; S.cut = null; drawRange(); drawChart(); showDetail();
 }
 function pick(id) { // keeps the page where it is and the focus on the chosen row
-  if (id === S.sel) return; S.sel = id; S.cmp = S.cmp.filter(c => c !== id);
+  if (id === S.sel) return; S.sel = id; S.zoom = null; S.cmp = S.cmp.filter(c => c !== id);
   $('.ranking').innerHTML = rankTable(); drawRange(); drawChart(); showDetail(); $(`tr[data-id=${id}] button`).focus({ preventScroll: true });
 }
 
@@ -255,7 +264,7 @@ document.querySelector('.grid').addEventListener('paste', e => {
   let r = +(e.target.dataset.r ?? 0), c = +(e.target.dataset.c ?? 0); const wide = g.some(q => q.length > 1), first = g[0];
   if (wide) c = 0;
   if (first.every(v => v && Number.isNaN(number(v))) && g.length > 1) { g.shift(); if (wide) { [S.x, S.y] = first; $('#xname').value = S.x; $('#yname').value = S.y ?? ''; S.y ??= ''; } else { S[c ? 'y' : 'x'] = first[0]; $(c ? '#yname' : '#xname').value = first[0]; } }
-  if (wide && r === 0) { S.rows = []; S.gen = source = S.sel = S.lo = S.hi = S.cut = null; S.cmp = []; $('#ungen').hidden = true; } // a full paste at the top replaces what was there
+  if (wide && r === 0) { S.rows = []; S.gen = source = S.sel = S.lo = S.hi = S.cut = S.zoom = null; S.cmp = []; $('#ungen').hidden = true; } // a full paste at the top replaces what was there
   S.over = r + g.length > MAX;
   g.slice(0, MAX - r).forEach((q, i) => { const k = r + i; while (S.rows.length <= k) S.rows.push(['', '']); if (wide) S.rows[k] = [q[0] ?? '', q[1] ?? '']; else S.rows[k][c] = q[0]; });
   $('#examples').value = ''; drawRows(); changed(0);
@@ -263,7 +272,8 @@ document.querySelector('.grid').addEventListener('paste', e => {
 $('#result').addEventListener('click', e => {
   if (e.target.id === 'latex') return copy(TEXT[S.sel].tex.replace(/′/g, "'").replace(/″/g, "''"));
   if (e.target.id === 'r-reset') { S.lo = S.hi = S.cut = null; drawRange(); drawChart(); showDetail(); return $('#r-hi').focus({ preventScroll: true }); }
-  const { view, q, mass } = e.target.dataset;
+  const { view, q, mass, zoom } = e.target.dataset;
+  if (zoom) { S.zoom = +zoom ? +zoom - 1 : null; drawChart(); return $(`[data-zoom="${zoom}"]`).focus({ preventScroll: true }); }
   if (view) { if (view !== S.view) { S.view = view; menu(); drawRange(); drawChart(); showDetail(); $(`[data-view=${view}]`).focus({ preventScroll: true }); } return; }
   if (q || mass) { if (q) S.q = q; else S.mass = mass; const c = ctx(); $('#mech').innerHTML = mechPart(c); drawForces($('.detail'), c, 'mech'); return $(q ? `[data-q=${q}]` : `[data-mass=${mass}]`).focus({ preventScroll: true }); }
   const tr = e.target.closest('.rank tbody tr'); if (!tr) return;

@@ -10,9 +10,10 @@ const table = (head, rows, cls = '') => { // explicit roles: on a phone the rows
   return `<div class="scroll"><table class="t gt ${cls}" role="table"><thead role="rowgroup">${tr(head.map((h, i) => `<th role="columnheader" scope="col"${i ? '' : ' class="l"'}>${h}</th>`).join(''))}</thead><tbody role="rowgroup">${rows.map(r => r.length === 1 ? tr(`<th role="rowheader" scope="rowgroup" class="l" colspan="${head.length}">${r[0]}</th>`, 'group') : tr(r.map((v, i) => i ? `<td role="cell">${v}</td>` : `<th role="rowheader" scope="row" class="l">${v}</th>`).join(''))).join('')}</tbody></table></div>`;
 };
 const figure = (id, name, note = '') => `<figure class="gc" data-k="${id}"><div class="ct"><h4>${name}</h4><p></p></div>${note ? `<p class="small">${note}</p>` : ''}<div class="gplot"></div></figure>`;
-const glyph = (id, k) => `<svg class="glyph" viewBox="0 0 16 16" aria-hidden="true">${mark(id, k, 8, 8, 5.4)}</svg>`;
+export const glyph = (id, k) => `<svg class="glyph" viewBox="0 0 16 16" aria-hidden="true">${mark(id, k, 8, 8, 5.4)}</svg>`;
 const stats = L => `<dl class="stats">${L.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
-const star = q => q.edge ? ' *' : '', bare = id => id.replace(/′/g, ''), pr = k => '′'.repeat(k);
+export const bare = id => id.replace(/′/g, '');
+const star = q => q.edge ? ' *' : '', pr = k => '′'.repeat(k);
 const DIM = { force: 'ML/T²', momentum: 'ML/T', energy: 'ML²/T²', power: 'ML²/T³', work: 'ML²/T²', impulse: 'ML/T', dec: '1/L' };
 export const NAMES = [...QUANTITIES, 'dec'];
 const dims = s => s.replace(/([MLT])/g, '<i>$1</i>');
