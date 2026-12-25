@@ -1,0 +1,76 @@
+// Force analysis of a fitted curve, with the definitions and the grid of the PPFM workbook (3000 steps over the range).
+//   mass:  total m = y;  new m2 = y_i - y_(i-1);  existing m1 = m - m2
+//   force = mass x acceleration. The one of the new mass is the "ontogenetic growth force", from which the points come:
+//   F1 maximum, Fi inflection (no force), F2 minimum, one set per growth phase; F3 end of the phase; F0 end of the lag;
+//   F4 end of the curve, close to the asymptote. F0 and the last F3 are where the third difference of that force peaks.
+// The new mass depends on the size of the step, and so do the growth force and the action (a sum over the grid).
+const N = 3000;
+const START = new Set(['wb', 'ri', 'gl', 'g5', 'r5']); // tables that start at the first x; the multiphase ones start one step later
+
+export function forces(m, p, lo, hi) {
+  const h = (hi - lo) / N, from = START.has(m.id) ? 0 : 1, sets = m.phases(p), multi = sets.length > 1;
+  const G = Array.from({ length: N + 1 }, (_, i) => { const x = lo + h * (i + from), [y, v, a] = m.j(x, p); return { x, y, v, a }; });
+  if (!G.every((q, i) => Number.isFinite(q.y) && (i === 0 || Number.isFinite(q.v + q.a)))) return null;
+  if (!Number.isFinite(G[0].v + G[0].a)) G[0].v = G[0].a = null;
+  let total = 0, down = 0;
+  G.forEach((q, i) => {
+    q.dy = i ? q.y - G[i - 1].y : null; q.g = i ? q.y * q.a - G[i - 1].y * q.a : null; q.dec = q.v ? -q.a / q.v ** 2 : null;
+    q.ke = q.v === null ? 0 : q.y * q.v ** 2 / 2 * (multi && q.v < 0 ? -1 : 1); // falling stretches of a multiphase curve count apart
+    if (q.ke < 0) down += q.ke; else total += q.ke; q.action = total + down;
+  });
+  const top = (k, a = 0, b = N, s = 1) => { let j = -1; for (let i = a; i <= b; i++) if (G[i][k] !== null && Number.isFinite(G[i][k]) && (j < 0 || s * G[i][k] > s * G[j][k])) j = i; return j; };
+  const upTo = x => Math.max(0, Math.min(N, Math.floor((x - G[0].x) / h + 1e-9))); // last grid point not beyond x
+  const ke = G[top('ke')], fast = G[top('v')];
+  const r = { G, h, lo, hi, multi, ke, fast, up: total, down, action: total + down, mean: m.id === 'ri' ? p[0] * p[2] / (2 * (p[1] + 1)) : G.reduce((t, q) => t + (q.v ?? 0), 0) / (N + 1), asymptote: sets.at(-1).level, sets: null };
+  if (!multi) {
+    const i = top('v'); if (i <= 1 || i >= N - 1 || !(G[i - 1].a > 0 && G[i + 1].a < 0)) return r; // fastest at an end or falling: no inflection to analyse
+    if (sets[0].centre === null || m.id === 'gl' || m.id === 'r5') sets[0].centre = G[i].x; // these sheets take the row of the highest velocity
+  } else if (sets[0].rise < 0) return r;
+  // d3 at i uses the force at i ... i + 3, as in the workbook
+  const third = (a, b) => { let j = -1, w = -Infinity; for (let i = Math.max(a, 1); i <= Math.min(b, N - 3); i++) { const d = G[i + 3].g - 3 * G[i + 2].g + 3 * G[i + 1].g - G[i].g; if (d > w) { w = d; j = i; } } return j; };
+  const pt = (i, edge = false) => ({ i, x: G[i].x, y: G[i].y, v: G[i].v, a: G[i].a, g: G[i].g, edge });
+  const out = []; let a = 0;
+  for (let k = 0; k < sets.length; k++) {
+    const s = sets[k], n = sets[k + 1], c = upTo(s.centre), last = !n; let end = N;
+    if (!(s.centre > G[a].x && s.centre < G[N].x)) { r.partial = true; break; }
+    if (n) {
+      const z = Math.max(c + 1, upTo(n.centre)); // where this phase gives way to the next one
+      if (s.rise === n.rise) { end = c; while (end < N && s.rise * (s.level - G[end + 1].y) >= 0) end++; } else end = top('y', c, z, s.rise);
+      if (end <= c + 1 || end >= z) { r.partial = true; end = z; }
+    }
+    const up = top('g', Math.max(a + (k ? 1 : 0), 1), c), dn = top('g', c + 1 > N ? N : c + 1, end, -1), q = { rise: s.rise, start: a };
+    q.F1 = pt(up, up <= a + 1); q.F2 = pt(dn, dn >= end); q.Fi = multi ? pt(c) : { ...pt(c), x: s.centre, y: m.f(s.centre, p), v: m.j(s.centre, p)[1], g: 0 };
+    q.P1 = pt(top('a', Math.max(a, G[0].a === null ? 1 : 0), c, s.rise)); q.P2 = pt(top('a', c, end, -s.rise));
+    if (last) { const j = third(dn + 1, N); if (j > 0) q.F3 = pt(j, j <= dn + 1 || j >= N - 3); } else q.F3 = pt(end);
+    out.push(q); a = end;
+  }
+  if (!out.length) return r;
+  const f0 = third(1, out[0].F1.i - 1);
+  r.F0 = f0 > 0 ? pt(f0, f0 <= 3) : null; r.F4 = pt(N); r.sets = out;
+  if (!multi) r.share = out[0].Fi.y / r.asymptote;
+  // What the curve gains between one point and the next. A single phase is measured up to the asymptote, as in the workbook.
+  const mark = (k, id) => id + '′'.repeat(k), P = [{ id: 'start', ...pt(0) }];
+  out.forEach((q, k) => { for (const id of ['F1', 'Fi', 'F2']) P.push({ id: mark(k, id), ...q[id] }); if (k < out.length - 1) P.push({ id: mark(k, 'F3'), ...q.F3 }); });
+  P.push(multi ? { id: 'end', ...pt(N) } : { id: 'a', x: null, y: r.asymptote, v: 0 });
+  const all = P.at(-1).y - P[0].y; r.gain = P.map((q, i) => ({ ...q, gain: i ? q.y - P[i - 1].y : 0, part: i ? (q.y - P[i - 1].y) / all : 0 }));
+  // The stretches of growth, in order, and all the points under the names of the workbook.
+  r.points = [...(r.F0 ? [{ id: 'F0', k: 0, ...r.F0 }] : []), ...out.flatMap((q, k) => ['F1', 'Fi', 'F2', 'F3'].filter(id => q[id]).map(id => ({ id: mark(k, id), k, ...q[id] }))), { id: mark(out.length - 1, 'F4'), k: out.length - 1, ...r.F4 }];
+  const B = [], add = (kind, k, a, b) => { if (a && b && b.i > a.i) B.push({ kind, k, a, b, dx: b.x - a.x, dy: b.y - a.y }); };
+  add('lag', 0, pt(0), r.F0); out.forEach((q, k) => { add('exp', k, k ? out[k - 1].F3 : r.F0 ?? pt(0), q.F1); add('linear', k, q.F1, q.F2); add('decay', k, q.F2, q.F3 ?? r.F4); }); if (out.at(-1).F3) add('sat', out.length - 1, out.at(-1).F3, r.F4);
+  r.stretches = B;
+  return r;
+}
+
+// The mechanical quantities of the workbook for a mass: 'm' total, 'n' new, 'e' existing.
+//   d: distance, y less the first y; the impulse uses the x counted from zero
+export const QUANTITIES = ['force', 'momentum', 'energy', 'power', 'work', 'impulse'];
+export function quantity(r, k, mass = 'm') {
+  const y0 = r.G[0].y;
+  return r.G.map((q, i) => {
+    if (!i || q.a === null) return [q.x, null];
+    const M = mass === 'm' ? q.y : mass === 'n' ? q.dy : q.y - q.dy;
+    return [q.x, M * { force: q.a, momentum: q.v, energy: q.v ** 2 / 2, power: q.a * q.v, work: q.a * (q.y - y0), impulse: q.a * q.x }[k]];
+  });
+}
+// Action up to x: the kinetic energy added over the grid, from the first point to x. `integral` is the same area in units of x.
+export function actionTo(r, x) { const i = Math.max(0, Math.min(N, Math.floor((x - r.G[0].x) / r.h + 1e-6))), q = r.G[i]; return { x: q.x, y: q.y, i, action: q.action, integral: q.action * r.h }; }
