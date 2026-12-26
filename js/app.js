@@ -1,5 +1,5 @@
-import { BY_ID, MODELS, CURVES, PHASES, sumId } from '../engine/models.js';
-import { rank } from '../engine/fit.js';
+import { BY_ID, MODELS, SUMS, CURVES, PHASES, sumId } from '../engine/models.js';
+import { rank, choose } from '../engine/fit.js';
 import { forces } from '../engine/forces.js';
 import { generate } from '../engine/generate.js';
 import { TEXT, UI, LANGS, FORCE, CURVE } from './text.js';
@@ -12,7 +12,7 @@ import { number, cells } from './parse.js';
 const $ = s => document.querySelector(s), MAX = 1000, MIN = 7, KEY = 'ppfm-data';
 const CMP = [{ color: '#15202b', dash: '9 6' }, { color: '#6d7a87', dash: '2 6' }];
 const S = { lang: 'pt', rows: [], x: '', y: '', sel: null, cmp: [], res: null, points: [], state: 'empty', done: 0, bad: 0, over: false, view: 'forces', q: 'force', mass: 'm', lo: null, hi: null, cut: null, zoom: null, pts: {}, gen: null,
-  sums: [], pair: ['go', 'lo'], tried: null, want: null, raw: null, fitted: null, note: '' }; // sums of two curves: those in the list, the pair in the boxes, the last one tried, the one to open when ready; every fit and the points they are from
+  sums: [], pair: ['go', 'lo', ''], tried: null, want: null, raw: null, fitted: null, note: '', found: null }; // sums of curves: those in the list, the curves in the boxes (the 3rd may be empty), the last one tried, the one to open when ready; every fit and the points they are from; the search for the best sum (how many were tried, and the one it chose)
 const t = () => UI[S.lang], li = () => LANGS.indexOf(S.lang), name = id => TEXT[id].n[li()];
 const axis = k => S[k].trim() || k, locale = () => ({ pt: 'pt-BR', en: 'en-US', es: 'es' })[S.lang];
 
@@ -49,7 +49,7 @@ function changed(delay = 350) {
 }
 function keep() { try { localStorage.setItem(KEY, JSON.stringify({ x: S.x, y: S.y, g: S.gen, s: S.sums, rows: S.rows.filter(r => r.some(c => c.trim())) })); } catch { /* private mode: the data stay on the page only */ } }
 function load(rows, x = '', y = '', g = null, sums = []) {
-  S.sums = [...new Set([...sums, g])].filter(id => BY_ID[id]?.sum); S.tried = S.sums.at(-1) ?? null; S.want = null; S.note = '';
+  S.sums = [...new Set([...sums, g])].filter(id => BY_ID[id]?.sum); S.tried = S.sums.at(-1) ?? null; S.want = S.found = null; S.note = '';
   S.gen = TEXT[g] ? g : null; source = null; $('#ungen').hidden = true;
   S.over = rows.length > MAX; S.rows = rows.slice(0, MAX).map(r => [String(r[0] ?? ''), String(r[1] ?? '')]); S.x = x; S.y = y; S.sel = null; S.cmp = []; S.lo = S.hi = S.cut = S.zoom = null; S.pts = {};
   $('#xname').value = x; $('#yname').value = y; drawRows(); changed(0);
@@ -59,55 +59,66 @@ function load(rows, x = '', y = '', g = null, sums = []) {
 const SLOW = ['dr', 'tl', 'g5', 'dl', 'r5'], rankOf = id => (SLOW.indexOf(id) + 1) || 99, ORDER = MODELS.map(m => m.id).sort((a, b) => rankOf(a) - rankOf(b)); // the longest first, so no worker is left alone with one at the end
 const CREW = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)), hire = () => Array.from({ length: CREW }, () => new Worker(new URL('../engine/worker.js', import.meta.url), { type: 'module' }));
 let crew = hire(), fitting = false, job = 0;
-function run(only) { // only: ids of sums to fit and add to the fits already made
+function run(only, search = false) { // only: ids of sums to fit and add to the fits already made; search: to choose the best of them
   const P = S.points, nx = new Set(P.map(p => p[0])).size; if (fitting) { crew.forEach(w => w.terminate()); crew = hire(); fitting = false; } job++;
   if (!P.length || P.length < MIN || nx < 4) { S.state = P.length ? 'few' : 'empty'; S.res = null; return render(); }
   if (P.every(p => p[1] === P[0][1])) { S.state = 'flat'; S.res = null; return render(); }
   const mine = job, queue = only?.slice() ?? [...S.sums, ...ORDER], many = queue.length, raw = new Map(only ? S.raw : []); let left = many; fitting = true; S.done = 0;
-  if (only) drawSum(true); else { S.state = 'busy'; S.res ? $('#result').classList.add('busy') : render(); }
+  if (only) drawSum(true, search && many); else { S.found = null; S.state = 'busy'; S.res ? $('#result').classList.add('busy') : render(); }
   const next = w => { if (queue.length) w.postMessage({ job, id: queue.shift(), points: P }); };
-  const fail = () => { if (mine === job && fitting) { crew.forEach(w => w.terminate()); crew = hire(); fitting = false; S.want = null; if (only) { S.sums = S.sums.filter(id => !only.includes(id)); S.tried = null; S.note = t().sum.fail; keep(); return drawSum(); } S.state = 'fail'; S.res = null; render(); } };
+  const fail = () => { if (mine === job && fitting) { crew.forEach(w => w.terminate()); crew = hire(); fitting = false; S.want = null; if (only) { if (!search) S.sums = S.sums.filter(id => !only.includes(id)); S.tried = null; S.note = t().sum.fail; keep(); return drawSum(); } S.state = 'fail'; S.res = null; render(); } };
   const got = (w, data) => {
     if (mine !== job || !fitting) return;
     if (data.error) return fail();
     raw.set(data.id, data.r); next(w);
     if (--left) { S.done = 1 - left / many; const m = $('.meter i'); if (m) m.style.transform = `scaleX(${S.done})`; return; }
     fitting = false;
-    S.raw = raw; S.fitted = P; order(); S.state = S.res.ranked.length ? 'ok' : 'fail';
+    S.raw = raw; S.fitted = P; if (search) return bestSums(); order(); S.state = S.res.ranked.length ? 'ok' : 'fail';
     if (S.want && get(S.want)) open(S.want); S.want = null; only ? refresh(true) : render(true);
   };
   for (const w of crew) { w.onerror = fail; w.onmessage = e => got(w, e.data); next(w); }
 }
 
-/* sums of two curves: fitted when asked for, they join the list as any other model */
+/* sums of two or three curves: fitted when asked for, they join the list as any other model */
 function order() { // the list, with the sums chosen so far
   S.res = rank([...MODELS.map(m => m.id), ...S.sums].map(id => S.raw.get(id))); const has = id => S.res.ranked.some(r => r.id === id);
   if (!has(S.sel)) S.sel = S.res.ranked[0]?.id; S.cmp = S.cmp.filter(c => c !== S.sel && has(c));
 }
-const single = () => S.res.ranked.find(r => PHASES(BY_ID[r.id]) === 1); // the best curve of one phase
-function open(id) { S.sel = id; S.zoom = null; S.pts = {}; const one = single(); S.cmp = one ? [one.id] : []; } // a sum opens beside the curve it is to improve on
+const chosen = () => sumId(...S.pair.filter(Boolean)), phasesOf = id => PHASES(BY_ID[id]), simpler = id => S.res.ranked.find(r => phasesOf(r.id) < phasesOf(id)); // the best model with fewer phases, which the sum is to improve on
+function open(id) { S.sel = id; S.zoom = null; S.pts = {}; const one = simpler(id); S.cmp = one ? [one.id] : []; }
 const needs = id => BY_ID[id].np + 3; // fewest points for the AICc
 function addSum() {
-  const id = sumId(...S.pair), had = !BY_ID[id].sum || S.sums.includes(id); S.tried = id; S.note = '';
+  const id = chosen(), had = !BY_ID[id].sum || S.sums.includes(id); S.tried = id; S.note = '';
   if (had && !fitting && S.fitted === S.points) { if (get(id)) open(id); return refresh(true); }
+  if (!had && S.raw?.has(id) && !fitting && S.fitted === S.points) { S.sums.push(id); keep(); order(); if (get(id)) open(id); return refresh(true); } // already fitted in a search
   if (!had) S.sums.push(id); S.want = id; keep(); if (S.fitted === S.points && !fitting) return run([id]);
   clearTimeout(timer); run();
 }
-function dropSums() { S.sums = []; S.tried = null; S.note = ''; S.zoom = null; S.pts = {}; keep(); order(); refresh(); $('#sum-go').focus({ preventScroll: true }); }
-function verdict() { // did it improve the result? By the AICc, against the best curve of one phase, which discounts the extra parameters
-  const T = t().sum, id = S.tried; if (S.note || !id) return S.note;
-  const r = get(id), one = single(), first = S.res.ranked[0]; if (!r) { const q = S.res.rest.find(z => z.id === id); return q ? T.out(name(id), t().reason[q.reason ?? 'n']) : ''; }
+// Every sum the data allow, tried at once; those worth showing join the list (choose() in engine/fit.js).
+const tests = () => SUMS.filter(m => needs(m.id) <= S.points.length && !(m.minX !== undefined && S.points.some(p => p[0] < m.minX))).map(m => m.id);
+function searchSums() {
+  S.note = ''; if (S.fitted !== S.points || fitting) return; // the data have just changed and are being fitted
+  const left = tests().filter(id => !S.raw.has(id)); left.length ? run(left, true) : bestSums();
+}
+function bestSums() {
+  const all = tests(), good = choose(all.map(id => S.raw.get(id)));
+  S.sums = [...new Set([...S.sums, ...good])]; S.found = { n: all.length, id: good[0], kept: good.length }; S.tried = good[0] ?? null; keep(); order(); if (good.length) open(good[0]); refresh(true);
+}
+function dropSums() { S.sums = []; S.tried = S.found = null; S.note = ''; S.zoom = null; S.pts = {}; keep(); order(); refresh(); $('#sum-go').focus({ preventScroll: true }); }
+function verdict() { // did it improve the result? By the AICc, which discounts the extra parameters, against the best model with fewer phases
+  const T = t().sum, id = S.tried; if (S.note) return S.note; if (S.found && !S.found.id && !id) return T.nofind(S.found.n); if (!id) return '';
+  const r = get(id), one = simpler(id), first = S.res.ranked[0]; if (!r) { const q = S.res.rest.find(z => z.id === id); return q ? T.out(name(id), t().reason[q.reason ?? 'n']) : ''; }
   if (r.flags.includes('cancel')) return `${T.void(name(id))} ${t().flag.cancel}`;
   const d = one && one.aicc - r.aicc, k = d >= 2 ? 'yes' : d > -2 ? 'close' : 'no';
-  return [one ? T[k](name(id), name(one.id), fixed(Math.abs(d), 1)) : '', r.place === 1 ? (k === 'yes' ? T.first : '') : k === 'no' && first.id === one?.id ? '' : T.place(r.place, name(first.id)), r.flags.length ? T.warn : ''].filter(Boolean).join(' ');
+  return [S.found?.id === id ? `<span>${T.found(S.found.n, S.found.kept, name(id))}</span>` : '', one ? T[k](name(id), name(one.id), fixed(Math.abs(d), 1), T.base[phasesOf(one.id) - 1]) : '', r.place === 1 ? (k === 'yes' ? T.first : '') : k === 'no' && first.id === one?.id ? '' : T.place(r.place, name(first.id)), r.flags.length ? T.warn : '', S.found?.id === id && k === 'yes' && d < 10 ? T.chance : ''].filter(Boolean).join(' ');
 }
 function sumBox() {
-  const T = t().sum, choose = i => `<label class="field"><span>${i ? T.two : T.one}</span><select data-pair="${i}">${Object.keys(CURVES).map(k => `<option value="${k}"${S.pair[i] === k ? ' selected' : ''}>${CURVE[k].n[li()]}</option>`).join('')}</select></label>`;
-  return `<h2>${T.h}</h2><p class="hint">${T.d}</p><div class="pair">${choose(0)}${choose(1)}</div><button type="button" class="btn" id="sum-go">${T.go}</button><p id="sum-say" role="status"></p><button type="button" class="link" id="sum-drop">${T.drop}</button>`;
+  const T = t().sum, choose = i => `<label class="field"><span>${FORCE[S.lang].nth[i]}</span><select data-pair="${i}">${i === 2 ? `<option value="">${T.none}</option>` : ''}${Object.keys(CURVES).map(k => `<option value="${k}"${S.pair[i] === k ? ' selected' : ''}>${CURVE[k].n[li()]}</option>`).join('')}</select></label>`;
+  return `<h2>${T.h}</h2><p class="hint">${T.d}</p><div class="trio">${choose(0)}${choose(1)}${choose(2)}</div><button type="button" class="btn" id="sum-go">${T.go}</button> <button type="button" class="btn ghost" id="sum-all">${T.all}</button><p class="hint">${T.alld}</p><p id="sum-say" role="status"></p><button type="button" class="link" id="sum-drop">${T.drop}</button>`;
 }
-function drawSum(busy = false) { // what changes in the box: the boxes and the button stay, and so does the focus
-  const T = t().sum, k = needs(sumId(...S.pair)), n = S.points.length, short = n < k;
-  $('#sum-go').disabled = short; $('#sum-go').setAttribute('aria-busy', busy); $('#sum-say').innerHTML = busy ? T.busy : short ? T.need(k, n) : verdict(); $('#sum-drop').hidden = !S.sums.length || busy;
+function drawSum(busy = false, many = 0) { // what changes in the box: the boxes and the button stay, and so does the focus
+  const T = t().sum, k = needs(chosen()), n = S.points.length, short = n < k;
+  $('#sum-go').disabled = short; $('#sum-go').setAttribute('aria-busy', busy); $('#sum-all').disabled = n < needs('dl'); $('#sum-all').setAttribute('aria-busy', busy); $('#sum-say').innerHTML = busy ? (many ? `${T.testing(many)}<span class="meter"><i style="transform:scaleX(0)"></i></span>` : T.busy) : short ? T.need(k, n) : verdict(); $('#sum-drop').hidden = !S.sums.length || busy;
 }
 function refresh(first) { // the parts of the result that a new list changes, without moving the page
   $('#result .head').innerHTML = headline(); drawList(); drawRange(); drawChart(first); showDetail(); if (first) $('#sum-say').scrollIntoView({ block: 'nearest' }); // the answer may be below the fold of the list
@@ -135,7 +146,7 @@ const chartData = () => {
   const r = get(S.sel);
   return { points: S.points, main: curve(r), name: name(r.id), cmp: S.cmp.map((id, i) => ({ f: curve(get(id)), name: name(id), ...CMP[i] })), xName: axis('x'), yName: axis('y'), num: tick, parts: parts(r) };
 };
-const CURVES_OF = { dl: ['lo', 'lo'], dr: ['ri', 'ri'] }; // the pairs that are models of the workbook
+const CURVES_OF = { dl: ['lo', 'lo'], dr: ['ri', 'ri'], tl: ['lo', 'lo', 'lo'] }; // the sums that are models of the workbook
 const parts = r => r.id !== S.tried || (S.view === 'forces' && view() !== null) ? [] : BY_ID[r.id].parts(r.p).map((f, k) => ({ f, color: PARTS[k], name: t().sum.part(CURVE[(BY_ID[r.id].sum ?? CURVES_OF[r.id])[k]].n[li()], k) }));
 // Points on the chart: at first those of the 1st phase, or all when one phase is open. The boxes below the chart change it, for each view.
 const view = () => analyse(get(S.sel)).multi ? S.zoom : null, picked = () => { const p = analyse(get(S.sel)).points ?? [], z = view(); return S.pts[z ?? 'whole'] ?? new Set(p.filter(q => z !== null || q.k === p[0].k && bare(q.id) !== 'F4').map(q => q.id)); };
@@ -322,7 +333,7 @@ document.querySelector('.grid').addEventListener('paste', e => {
   let r = +(e.target.dataset.r ?? 0), c = +(e.target.dataset.c ?? 0); const wide = g.some(q => q.length > 1), first = g[0];
   if (wide) c = 0;
   if (first.every(v => v && Number.isNaN(number(v))) && g.length > 1) { g.shift(); if (wide) { [S.x, S.y] = first; $('#xname').value = S.x; $('#yname').value = S.y ?? ''; S.y ??= ''; } else { S[c ? 'y' : 'x'] = first[0]; $(c ? '#yname' : '#xname').value = first[0]; } }
-  if (wide && r === 0) { S.rows = []; S.gen = source = S.sel = S.lo = S.hi = S.cut = S.zoom = S.tried = S.want = null; S.cmp = []; S.sums = []; S.note = ''; S.pts = {}; $('#ungen').hidden = true; } // a full paste at the top replaces what was there
+  if (wide && r === 0) { S.rows = []; S.gen = source = S.sel = S.lo = S.hi = S.cut = S.zoom = S.tried = S.want = S.found = null; S.cmp = []; S.sums = []; S.note = ''; S.pts = {}; $('#ungen').hidden = true; } // a full paste at the top replaces what was there
   S.over = r + g.length > MAX;
   g.slice(0, MAX - r).forEach((q, i) => { const k = r + i; while (S.rows.length <= k) S.rows.push(['', '']); if (wide) S.rows[k] = [q[0] ?? '', q[1] ?? '']; else S.rows[k][c] = q[0]; });
   $('#examples').value = ''; drawRows(); changed(0);
@@ -331,6 +342,7 @@ $('#result').addEventListener('click', e => {
   if (e.target.id === 'latex') return copy(TEXT[S.sel].tex.replace(/′/g, "'").replace(/″/g, "''"));
   if (e.target.id === 'r-reset') { S.lo = S.hi = S.cut = null; drawRange(); drawChart(); showDetail(); return $('#r-hi').focus({ preventScroll: true }); }
   if (e.target.id === 'sum-go') { if (e.target.getAttribute('aria-busy') !== 'true') addSum(); return; }
+  if (e.target.id === 'sum-all') { if (e.target.getAttribute('aria-busy') !== 'true') searchSums(); return; }
   if (e.target.id === 'sum-drop') return dropSums();
   const { view, q, mass, zoom, pts } = e.target.dataset;
   if (pts) return togglePoints(pts, e.target.checked);

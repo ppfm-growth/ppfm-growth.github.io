@@ -3,7 +3,7 @@
 > Free web app that fits growth models of one, two or three phases to x and y data and gives the points, phases and forces of growth (Portuguese, English, Spanish). Web version of the PPFM workbook (Practical Program for Forces Modeling), by Manoel Garcia Neto and Max José de Araujo Faria Júnior (FMVA Araçatuba, Unesp, Brazil) and Ermias Kebreab (University of California, Davis). For researchers and graduate students.
 
 - Models: Weibull, Richards, general logistic (5 parameters), general (5 parameters), Richards (5 parameters), double Richards, double logistic, triple logistic. Ranked by AICc.
-- Sum of two curves chosen by the user, one for each phase (Gompertz, logistic, Richards, Weibull), fitted together and compared with the best one-phase curve by AICc.
+- Sum of two or three curves chosen by the user, one for each phase (Gompertz, logistic, Richards, Weibull), fitted together and compared by AICc with the best model with fewer phases. One button tests every combination and lists the best three.
 - Force analysis: points F0 (end of the lag), F1 (maximum force), Fi (inflection), F2 (minimum force), F3 (saturation) and F4; lag, exponential, quasi-linear, decay and saturation phases; velocity, acceleration, kinetic energy and action.
 - Mechanical quantities for the total, new and existing mass: force, momentum, kinetic energy, power, work, impulse.
 - For each model: parameters, standard errors, 95% confidence intervals, p-values, R2, adjusted R2, AICc, BIC, Qm and critical chi-square.

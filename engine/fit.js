@@ -143,9 +143,9 @@ export function statistics(m, p, data) {
   return r;
 }
 
-// Two curves of a sum that cancel each other: one rises and the other falls, both by more than the data ever change. The fit can
+// Curves of a sum that cancel each other: one rises and another falls, both by more than the data ever change. The fit can
 // look excellent, but the phases mean nothing. Such a solution is kept only when there is no other, and is flagged.
-const opposed = ([a, b], y) => a * b < 0 && Math.min(Math.abs(a), Math.abs(b)) > Math.max(...y) - Math.min(...y);
+const opposed = (b, y) => Math.min(Math.max(...b), -Math.min(...b)) > Math.max(...y) - Math.min(...y);
 
 // reason: why the model was not fitted. flags: what the reader should know about the curve that was.
 export function fit(m, data) {
@@ -201,6 +201,13 @@ export function rank(results) {
   });
   for (const r of out) r.twins = out.filter(q => q !== r && q.place === r.place).map(q => q.id);
   return { ranked: out, rest: results.filter(r => r.reason || r.aicc === null) };
+}
+// The sums worth showing, out of all those tried. Fits with a warning (other than few points) are left out: among so many, some
+// look good by chance or through curves that make no sense. The first is the best one or, within 2 units of AICc of it, the best
+// with fewer curves. The best sum of two is always among them, so that a sum of three is judged against it.
+export function choose(results) {
+  const good = results.filter(r => !r.reason && r.aicc !== null && r.flags.every(f => f === 'thin')).sort((a, b) => a.aicc - b.aicc), two = good.find(r => BY_ID[r.id].sum.length === 2); if (!good.length) return [];
+  const first = two && two.aicc - good[0].aicc < 2 ? two : good[0], out = [...new Set([first, ...(two ? [two] : []), ...good])].slice(0, 3); return out.map(r => r.id);
 }
 export const fitAll = (data, done) => MODELS.map((m, i) => { const r = fit(m, data); done?.(i + 1, MODELS.length); return r; });
 export { MODELS, BY_ID };

@@ -40,8 +40,8 @@ const axes = (s, W, H, m, o) => {
 };
 const dots = (points, s, r = 5) => points.map(p => `<circle class="c-dot" cx="${r1(s.sx(p[0]))}" cy="${r1(s.sy(p[1]))}" r="${r}"/>`).join('');
 
-// The two curves that make up a sum, thinner and lighter than the curve itself. o.parts [{f, name, color}] in the three charts below.
-export const PARTS = ['#cf6f69', '#b07a1c'];
+// The curves that make up a sum, thinner and lighter than the curve itself. o.parts [{f, name, color}] in the three charts below.
+export const PARTS = ['#cf6f69', '#b07a1c', '#4a80ad'];
 // Fit view. o: points, main, others [{id, f}], cmp [{f, color, dash}], xName, yName, num, W, H, label
 export function mainChart(o) {
   const { W, H } = o, m = { l: 66, r: 16, t: 30, b: 52 }, s = scales(o.points, [o.main, ...o.cmp.map(c => c.f)], W, H, m);
@@ -53,15 +53,18 @@ export function mainChart(o) {
 // Forces view: the curve with the points, a strip with the stretches of growth and, on the same x axis, the growth force.
 // Also o: r (engine/forces.js), short {kind: name}, nth [name of each phase], force (name of the lower axis), zoom (one phase
 // alone, or null). Presentation attributes only: the same drawing serves the page and the downloaded figure (paper = true).
+const wide = (c, fs) => 66 + c.name.length * fs * .56, wrap = (L, W, fs) => { const out = []; let at = Infinity; for (const c of L) { const w = wide(c, fs); if (at + w > W) { out.push([]); at = 0; } out.at(-1).push(c); at += w; } return out; };
 export function forceChart(o, paper = false) {
   const { W, H, r } = o, F = `font-family="${paper ? 'Arial, Helvetica, sans-serif' : 'Libre Franklin, Segoe UI, sans-serif'}"`, fs = paper ? 16 : 13, ink = paper ? '#000' : '#15202b', soft = paper ? '#000' : '#465564', rule = '#e3e7eb';
   const set = r.sets?.[o.zoom], many = r.multi && r.sets, a0 = set && o.zoom ? r.sets[o.zoom - 1].F3.x : r.lo, b0 = set?.F3 && o.zoom < r.sets.length - 1 ? set.F3.x : r.G.at(-1).x, inside = x => x >= a0 - 1e-9 && x <= b0 + 1e-9;
-  const top = paper ? (o.cmp.length ? 34 : 0) + (o.parts.length ? 28 : 0) : 0, strip = r.stretches ? 10 : 0, gap = 12, over = paper ? 26 : 38, keys = paper && r.points ? 58 : 0, foot = (paper ? 58 : 48) + keys, m = { l: paper ? 92 : 70, r: 18, t: top + (paper ? 20 : 26) + (many ? 32 : 0), b: 0 };
+  const rows = paper ? [...wrap(o.cmp.length ? [{ name: o.name, color: RED, dash: '' }, ...o.cmp] : [], W - 110, fs), ...wrap(o.parts, W - 110, fs)] : [], top = rows.length ? 6 + 28 * rows.length : 0, // the names of the curves, in as many lines as they need
+     strip = r.stretches ? 10 : 0, gap = 12, over = paper ? 26 : 38, keys = paper && r.points ? 58 : 0, foot = (paper ? 58 : 48) + keys, m = { l: paper ? 92 : 70, r: 18, t: top + (paper ? 20 : 26) + (many ? 32 : 0), b: 0 };
   const free = H - m.t - strip - gap - over - foot, h1 = Math.round(free * .64), yA = m.t + h1, yB = yA + (strip && gap + strip) + over, yC = H - foot, right = W - m.r;
   const data = o.points.filter(p => inside(p[0])), seen = r.G.filter(q => inside(q.x)), s = scales([...data, [seen[0].x, seen[0].y], [seen.at(-1).x, seen.at(-1).y]], [o.main, ...o.cmp.map(c => c.f)], W, yA, m, a0, b0);
   const all = (r.points ?? []).filter(q => inside(q.x)), P = o.pts ? all.filter(q => o.pts.has(q.id)) : all, G = seen.filter((q, i) => (i % (set ? 2 : 8) === 0 || i < 8) && q.g !== null), g = [...(set ? all.filter(q => q.k === o.zoom) : [...G, ...all])].map(q => q.g ?? 0), [g0, g1] = range(Math.min(0, ...g), Math.max(0, ...g), .14), sg = v => yC - (v - g0) / (g1 - g0) * (yC - yB);
   const T = (x, y, t, a = 'middle', more = '') => `<text ${F} font-size="${fs}" fill="${soft}" text-anchor="${a}" x="${r1(x)}" y="${r1(y)}" ${more}>${esc(t)}</text>`, line = (d, c, w, dash = '') => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="${dash}"/>`;
   const X = ticks(s.x0, s.x1, Math.max(3, Math.round((W - m.l) / 95))), Y = ticks(s.y0, s.y1, Math.max(3, Math.round(h1 / 75))), Z = ticks(g0, g1, 3);
+  if (paper) m.l = Math.max(m.l, 38 + Math.max(...[...Y, ...Z].map(v => o.num(v).length)) * fs * .56); // room for long numbers beside the name of the axis
   const grid = (V, f) => V.map(v => `${paper ? `<path d="M${m.l} ${r1(f(v))}h-6" stroke="#000" stroke-width="1.2"/>` : `<path d="M${m.l} ${r1(f(v))}H${right}" stroke="${rule}"/>`}${T(m.l - 10, f(v) + fs * .35, o.num(v), 'end')}`).join('');
   // Several phases: a line only where one gives way to the next, and its name above. One phase: a line at each point.
   const cuts = many ? r.sets.slice(0, -1).map(q => q.F3.x) : P.map(q => q.x), walls = cuts.filter(x => x > a0 && x < b0).map(x => `<path d="M${r1(s.sx(x))} ${many ? m.t - 28 : m.t}V${yC}" stroke="${many ? '#b4bec8' : rule}" stroke-width="1.2"/>`).join('');
@@ -77,7 +80,7 @@ export function forceChart(o, paper = false) {
     return `<text ${F} font-size="${fs}" font-weight="700" fill="${ink}" stroke="#fff" stroke-width="3.5" paint-order="stroke" stroke-linejoin="round" x="${r1(p.l)}" y="${r1(p.t + fs * .86)}">${q.id}</text>`;
   }).join('');
   const bands = (r.stretches ?? []).map(q => [Math.max(a0, q.a.x), Math.min(b0, q.b.x), q.kind]).filter(q => q[1] > q[0]).map(([a, b, kind]) => `<rect x="${r1(s.sx(a))}" y="${yA + gap}" width="${r1(s.sx(b) - s.sx(a))}" height="${strip}" fill="${BAND[kind]}" stroke="#fff" stroke-width="1.5"/>`).join('');
-  const names = (L, y) => { let at = m.l; return L.map(c => { const x = at; at += 66 + c.name.length * fs * .56; return line(`M${r1(x)} ${y}h32`, c.color, 2.4, c.dash) + T(x + 40, y + 5.5, c.name, 'start'); }).join(''); }, leg = paper ? (o.cmp.length ? names([{ name: o.name, color: RED, dash: '' }, ...o.cmp], 24) : '') + names(o.parts, o.cmp.length ? 52 : 24) : ''; // above the plot, where no curve passes
+  const leg = rows.map((L, i) => { let at = m.l; const y = 24 + 28 * i; return L.map(c => { const x = at; at += wide(c, fs); return line(`M${r1(x)} ${y}h32`, c.color, 2.4, c.dash) + T(x + 40, y + 5.5, c.name, 'start'); }).join(''); }).join(''); // above the plot, where no curve passes
   const row = (L, y, w, draw) => { let x = m.l; return L.map(q => { const u = x; x += w(q); return draw(q, u, y); }).join(''); }; // key of the figure: points, then stretches
   const key = keys ? row(Object.keys(POINT).filter(id => P.some(q => base(q.id) === id)), H - 36, () => 62, (id, x, y) => mark(id, 0, x + 6, y, 6) + T(x + 18, y + 5.5, id, 'start')) + row(KINDS.filter(k => r.stretches.some(q => q.kind === k)), H - 12, k => 46 + o.short[k].length * fs * .54, (k, x, y) => `<rect x="${r1(x)}" y="${y - 7}" width="14" height="14" fill="${BAND[k]}" stroke="#8a96a3" stroke-width=".8"/>` + T(x + 21, y + 5.5, o.short[k], 'start')) : '';
   const id = paper ? 'p' : 'fc', clip = (n, y, h) => `<clipPath id="${id}${n}"><rect x="${m.l}" y="${r1(y)}" width="${right - m.l}" height="${r1(h)}"/></clipPath>`;

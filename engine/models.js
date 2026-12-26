@@ -98,38 +98,43 @@ const LIST = [
 const whole = m => ({ ...m, f: (x, p) => m.j(x, p)[0] });
 export const MODELS = LIST.map(whole);
 
-// Sums of two curves chosen by the person, not in the workbook. As in its double models, a is the y where the 1st phase ends and
-// a' the upper asymptote; both curves are fitted together. Every curve of a sum has a rate c; those with an inflection
+// Sums of two or three curves chosen by the person, not in the workbook. a is the y where the 1st phase ends, a' where the 2nd
+// ends and so on, up to the upper asymptote; the curves are fitted together. Every curve of a sum has a rate c; those with an inflection
 // parameter call it d and those with a shape call it b. Parameters after the amplitude:
 //   np      how many there are                            j(x, A, q)   the curve with amplitude A, as j() above
-//   centre  x of the inflection                           vars, phi    the grid and the curve alone, for the search; theta starts with that x
+//   centre  x of the inflection                           vars, phi    the grid (coarser in a sum of three) and the curve alone, for the search; theta starts with that x
 const weibull = (x, A, [b, c]) => {
   if (x === 0) return [0, b > 1 ? 0 : b === 1 ? A * c : Infinity, b > 2 || b === 1 ? 0 : b === 2 ? 2 * A * c * c : Infinity];
   const w = pow(c * x, b), v = A * exp(-w) * w * b / x; return [-A * Math.expm1(-w), v, v === 0 ? 0 : v * (b - 1 - b * w) / x];
 };
 const inflection = (b, c) => pow((b - 1) / b, 1 / b) / c;
+const grid = (c, three) => [placeIn(c, three ? 8 : 10), rateIn(c, three ? 4 : 6)];
 export const CURVES = {
-  go: { np: 2, j: (x, A, [c, d]) => richards(x, A, 1, c, d), centre: q => q[1], vars: c => [placeIn(c, 10), rateIn(c, 6)], phi: ([d, r]) => bend(1, exp(r), d), out: ([d, r]) => [exp(r), d] },
-  lo: { np: 2, j: (x, A, [c, d]) => logistic(x, A, c, d), centre: q => q[1], vars: c => [placeIn(c, 10), rateIn(c, 6)], phi: ([d, r]) => rise(exp(r), d), out: ([d, r]) => [exp(r), d] },
-  ri: { np: 3, j: (x, A, [b, c, d]) => richards(x, A, b, c, d), centre: q => q[2], vars: c => [placeIn(c, 10), rateIn(c, 6), [[log(1.05), log(2), log(5)], log(.05), log(30)]], phi: ([d, r, b]) => bend(exp(b), exp(r), d), out: ([d, r, b]) => [exp(b), exp(r), d] },
+  go: { np: 2, j: (x, A, [c, d]) => richards(x, A, 1, c, d), centre: q => q[1], vars: grid, phi: ([d, r]) => bend(1, exp(r), d), out: ([d, r]) => [exp(r), d] },
+  lo: { np: 2, j: (x, A, [c, d]) => logistic(x, A, c, d), centre: q => q[1], vars: grid, phi: ([d, r]) => rise(exp(r), d), out: ([d, r]) => [exp(r), d] },
+  ri: { np: 3, j: (x, A, [b, c, d]) => richards(x, A, b, c, d), centre: q => q[2], vars: (c, three) => [...grid(c, three), [three ? [log(1.05), log(2.5)] : [log(1.05), log(2), log(5)], log(.05), log(30)]], phi: ([d, r, b]) => bend(exp(b), exp(r), d), out: ([d, r, b]) => [exp(b), exp(r), d] },
   // Searched by the inflection and a rate comparable to that of the others: shape = 1 + rate * inflection, always with an inflection.
-  we: { np: 2, minX: 0, j: weibull, centre: ([b, c]) => b > 1 ? inflection(b, c) : NaN, vars: c => [placeIn(c, 10), rateIn(c, 6)], phi: ([d, r]) => { const b = 1 + exp(r) * d, k = inflection(b, d); return x => -Math.expm1(-pow(x * k, b)); }, out: ([d, r]) => { const b = 1 + exp(r) * d; return [b, inflection(b, d)]; } },
+  we: { np: 2, minX: 0, j: weibull, centre: ([b, c]) => b > 1 ? inflection(b, c) : NaN, vars: grid, phi: ([d, r]) => { const b = 1 + exp(r) * d, k = inflection(b, d); return x => -Math.expm1(-pow(x * k, b)); }, out: ([d, r]) => { const b = 1 + exp(r) * d; return [b, inflection(b, d)]; } },
 };
-const pair = (one, two) => {
-  const P = CURVES[one], Q = CURVES[two], n = P.np + 1, cut = P.np === 3 ? 3 : 2, split = p => [p[0], p.slice(1, n), p[n], p.slice(n + 1)];
-  const parts = p => { const [a, u, A, v] = split(p); return [x => P.j(x, a, u)[0], x => Q.j(x, A - a, v)[0]]; };
-  return whole({ id: `sum${one}${two}`, sum: [one, two], np: n + Q.np + 1, minX: P.minX ?? Q.minX, parts,
-    j: (x, p) => { const [a, u, A, v] = split(p); return sum(P.j(x, a, u), Q.j(x, A - a, v)); },
-    phases: p => { const [a, u, A, v] = split(p); return step([[P.centre(u), a], [Q.centre(v), A]]); },
-    vars: c => [...P.vars(c), ...Q.vars(c)],
-    ok: t => t[0] < t[cut] && (one !== 'we' || t[0] > 0) && (two !== 'we' || t[cut] > 0),
-    phi: t => { const y = P.phi(t.slice(0, cut)), z = Q.phi(t.slice(cut)); return x => [y(x), z(x)]; },
-    out: (t, [a, A]) => [a, ...P.out(t.slice(0, cut)), a + A, ...Q.out(t.slice(cut))] });
+const combine = ids => {
+  const C = ids.map(k => CURVES[k]), three = ids.length === 3, [P, Q, Z] = C, from = n => C.map((_, i) => C.slice(0, i).reduce((t, q) => t + q.np + n, 0)); // where each curve starts
+  const at = from(1), th = from(0), args = p => C.map((q, i) => p.slice(at[i] + 1, at[i] + 1 + q.np)), size = (p, i) => i ? p[at[i]] - p[at[i - 1]] : p[0], own = t => C.map((q, i) => t.slice(th[i], th[i] + q.np));
+  return whole({ id: `sum${ids.join('')}`, sum: ids, np: at.at(-1) + C.at(-1).np + 1, minX: C.find(q => q.minX !== undefined)?.minX,
+    parts: p => { const A = args(p); return C.map((q, i) => x => q.j(x, size(p, i), A[i])[0]); },
+    j: (x, p) => { const A = args(p); return C.map((q, i) => q.j(x, size(p, i), A[i])).reduce(sum); },
+    phases: p => { const A = args(p); return step(C.map((q, i) => [q.centre(A[i]), p[at[i]]])); },
+    vars: c => C.flatMap(q => q.vars(c, three)),
+    ok: t => th.every((k, i) => (!i || t[th[i - 1]] < t[k]) && (ids[i] !== 'we' || t[k] > 0)),
+    phi: t => { const T = own(t), y = P.phi(T[0]), z = Q.phi(T[1]); if (!three) return x => [y(x), z(x)]; const w = Z.phi(T[2]); return x => [y(x), z(x), w(x)]; },
+    out: (t, b) => { let level = 0; return own(t).flatMap((u, i) => [level = i ? level + b[i] : b[0], ...C[i].out(u)]); } });
 };
-// Two of the pairs are models of the workbook: those keep their place there.
-export const sumId = (one, two) => one === 'lo' && two === 'lo' ? 'dl' : one === 'ri' && two === 'ri' ? 'dr' : `sum${one}${two}`;
-export const SUMS = Object.keys(CURVES).flatMap(a => Object.keys(CURVES).filter(b => sumId(a, b).startsWith('sum')).map(b => pair(a, b)));
+// Three of the sums are models of the workbook: those keep their place there.
+const BOOK = { lolo: 'dl', riri: 'dr', lololo: 'tl' };
+export const sumId = (...ids) => BOOK[ids.join('')] ?? `sum${ids.join('')}`;
+const K = Object.keys(CURVES), PAIRS = K.flatMap(a => K.map(b => [a, b])), TRIPLES = PAIRS.flatMap(q => K.map(c => [...q, c]));
+export const SUMS = [...PAIRS, ...TRIPLES].filter(q => sumId(...q).startsWith('sum')).map(combine);
 export const BY_ID = Object.fromEntries([...MODELS, ...SUMS].map(m => [m.id, m]));
 BY_ID.dl.parts = ([a, b, k, A, B, K]) => [x => logistic(x, a, k, b)[0], x => logistic(x, A - a, K, B)[0]];
 BY_ID.dr.parts = ([a, b, c, d, A, B, C, D]) => [x => richards(x, a, b, c, d)[0], x => richards(x, A - a, B, C, D)[0]];
-export const PHASES = m => m.id === 'tl' ? 3 : m.parts ? 2 : 1;
+BY_ID.tl.parts = ([a, b, k, A, B, K, Z, D, Q]) => [x => logistic(x, a, k, b)[0], x => logistic(x, A - a, K, B)[0], x => logistic(x, Z - A - a, Q, D)[0]];
+export const PHASES = m => m.parts ? m.sum?.length ?? (m.id === 'tl' ? 3 : 2) : 1;
