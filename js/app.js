@@ -151,8 +151,8 @@ const chartData = () => {
   const r = get(S.sel);
   return { points: S.points, main: curve(r), name: name(r.id), cmp: S.cmp.map((id, i) => ({ f: curve(get(id)), name: name(id), ...CMP[i] })), xName: axis('x'), yName: axis('y'), num: tick };
 };
-// Points on the chart: at first those of the 1st phase, or all when one phase is open. The boxes below the chart change it, for each view.
-const view = () => analyse(get(S.sel)).multi ? S.zoom : null, picked = () => { const p = analyse(get(S.sel)).points ?? [], z = view(); return S.pts[z ?? 'whole'] ?? new Set(p.filter(q => z !== null || q.k === p[0].k && bare(q.id) !== 'F4').map(q => q.id)); };
+// Points on the chart: all of them at first. The boxes below the chart change it, for each view.
+const view = () => analyse(get(S.sel)).multi ? S.zoom : null, picked = () => S.pts[view() ?? 'whole'] ?? new Set((analyse(get(S.sel)).points ?? []).map(q => q.id));
 const forceData = () => { const T = FORCE[S.lang]; return { ...chartData(), pts: picked(), r: analyse(get(S.sel)), short: T.short, nth: T.nth, zoom: view(), force: T.gforce, label: T.main(name(S.sel)) }; };
 const showing = () => S.view === 'forces' && !!analyse(get(S.sel)); // the forces chart can be drawn
 function drawChart(first) {
