@@ -144,7 +144,7 @@ math { font-family: var(--math); } td math, th math { font-size: 1.15em; }
 .picks .seg button { padding-inline: .55rem; } .picks { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; margin-top: 1rem; } .mass { display: flex; align-items: center; gap: .6rem; font-size: var(--t1); font-weight: 600; }
 .dim { font-family: var(--math); font-weight: 400; font-size: 1.05rem; white-space: nowrap; } .stats dd .dim { display: inline; font-size: 1.05rem; color: var(--ink); }
 .chain { margin-top: 2rem; } .chain ol { list-style: none; margin: .7rem 0 .8rem; padding: 0; display: flex; flex-wrap: wrap; row-gap: .8rem; } .chain li { display: flex; align-items: center; } .link-n { display: grid; justify-items: center; padding: .45rem .6rem; border: 1px solid var(--pen-line); border-radius: 6px; font-size: var(--t1); } .link-n b { font-weight: 600; } .by { position: relative; padding: 0 .55rem; font-family: var(--math); font-size: 1rem; color: var(--ink-2); white-space: nowrap; }
-.foot .by { font-family: inherit; padding: 0; font-size: .75rem; }
+.foot .by { font-family: inherit; padding: 0; font-size: .75rem; white-space: normal; grid-column: 1 / -1; }
 
 .blank { max-width: 46ch; padding: 12vh 0; } .blank p { margin-top: .6rem; color: var(--ink-2); }
 .skel { margin-top: 1.4rem; } .skel i { display: block; background: var(--pen-wash); border-radius: 6px; } .meter { height: 4px; width: 220px; background: var(--pen-wash); border-radius: 2px; overflow: hidden; margin-top: .9rem; } .meter i { display: block; height: 100%; background: var(--pen); transform-origin: left; transition: transform .12s linear; }
