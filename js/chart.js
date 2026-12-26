@@ -40,14 +40,12 @@ const axes = (s, W, H, m, o) => {
 };
 const dots = (points, s, r = 5) => points.map(p => `<circle class="c-dot" cx="${r1(s.sx(p[0]))}" cy="${r1(s.sy(p[1]))}" r="${r}"/>`).join('');
 
-// The curves that make up a sum, thinner and lighter than the curve itself. o.parts [{f, name, color}] in the three charts below.
-export const PARTS = ['#cf6f69', '#b07a1c', '#4a80ad'];
 // Fit view. o: points, main, others [{id, f}], cmp [{f, color, dash}], xName, yName, num, W, H, label
 export function mainChart(o) {
   const { W, H } = o, m = { l: 66, r: 16, t: 30, b: 52 }, s = scales(o.points, [o.main, ...o.cmp.map(c => c.f)], W, H, m);
   return { s, m, svg: `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label)}"><defs><clipPath id="area"><rect x="${m.l}" y="${m.t - 8}" width="${W - m.l - m.r}" height="${H - m.t - m.b + 8}"/></clipPath></defs>${axes(s, W, H, m, o)}
     <text class="c-name" x="${m.l}" y="14">${esc(o.yName)}</text><text class="c-name" text-anchor="end" x="${W - m.r}" y="${H - 6}">${esc(o.xName)}</text>
-    <g clip-path="url(#area)" fill="none" stroke-linecap="round">${o.others.map(c => `<path class="c-faint" data-id="${c.id}" d="${path(c.f, s)}"/>`).join('')}${o.parts.map(c => `<path d="${path(c.f, s)}" stroke="${c.color}" stroke-width="1.6"/>`).join('')}${o.cmp.map(c => `<path d="${path(c.f, s)}" stroke="${c.color}" stroke-width="2.25" stroke-dasharray="${c.dash}"/>`).join('')}<path class="c-pen" d="${path(o.main, s)}"/></g>
+    <g clip-path="url(#area)" fill="none" stroke-linecap="round">${o.others.map(c => `<path class="c-faint" data-id="${c.id}" d="${path(c.f, s)}"/>`).join('')}${o.cmp.map(c => `<path d="${path(c.f, s)}" stroke="${c.color}" stroke-width="2.25" stroke-dasharray="${c.dash}"/>`).join('')}<path class="c-pen" d="${path(o.main, s)}"/></g>
     ${dots(o.points, s, o.points.length > 150 ? 3 : 4.5)}<g class="cross"></g><rect class="c-hit" x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}"/></svg>` };
 }
 // Forces view: the curve with the points, a strip with the stretches of growth and, on the same x axis, the growth force.
@@ -57,7 +55,7 @@ const wide = (c, fs) => 66 + c.name.length * fs * .56, wrap = (L, W, fs) => { co
 export function forceChart(o, paper = false) {
   const { W, H, r } = o, F = `font-family="${paper ? 'Arial, Helvetica, sans-serif' : 'Libre Franklin, Segoe UI, sans-serif'}"`, fs = paper ? 16 : 13, ink = paper ? '#000' : '#15202b', soft = paper ? '#000' : '#465564', rule = '#e3e7eb';
   const set = r.sets?.[o.zoom], many = r.multi && r.sets, a0 = set && o.zoom ? r.sets[o.zoom - 1].F3.x : r.lo, b0 = set?.F3 && o.zoom < r.sets.length - 1 ? set.F3.x : r.G.at(-1).x, inside = x => x >= a0 - 1e-9 && x <= b0 + 1e-9;
-  const rows = paper ? [...wrap(o.cmp.length ? [{ name: o.name, color: RED, dash: '' }, ...o.cmp] : [], W - 110, fs), ...wrap(o.parts, W - 110, fs)] : [], top = rows.length ? 6 + 28 * rows.length : 0, // the names of the curves, in as many lines as they need
+  const rows = paper && o.cmp.length ? wrap([{ name: o.name, color: RED, dash: '' }, ...o.cmp], W - 110, fs) : [], top = rows.length ? 6 + 28 * rows.length : 0, // the names of the curves, in as many lines as they need
      strip = r.stretches ? 10 : 0, gap = 12, over = paper ? 26 : 38, keys = paper && r.points ? 58 : 0, foot = (paper ? 58 : 48) + keys, m = { l: paper ? 92 : 70, r: 18, t: top + (paper ? 20 : 26) + (many ? 32 : 0), b: 0 };
   const free = H - m.t - strip - gap - over - foot, h1 = Math.round(free * .64), yA = m.t + h1, yB = yA + (strip && gap + strip) + over, yC = H - foot, right = W - m.r;
   const data = o.points.filter(p => inside(p[0])), seen = r.G.filter(q => inside(q.x)), s = scales([...data, [seen[0].x, seen[0].y], [seen.at(-1).x, seen.at(-1).y]], [o.main, ...o.cmp.map(c => c.f)], W, yA, m, a0, b0);
@@ -70,7 +68,7 @@ export function forceChart(o, paper = false) {
   const cuts = many ? r.sets.slice(0, -1).map(q => q.F3.x) : P.map(q => q.x), walls = cuts.filter(x => x > a0 && x < b0).map(x => `<path d="M${r1(s.sx(x))} ${many ? m.t - 28 : m.t}V${yC}" stroke="${many ? '#b4bec8' : rule}" stroke-width="1.2"/>`).join('');
   const heads = many && (!set || paper) ? r.sets.map((q, k) => { const a = Math.max(a0, k ? r.sets[k - 1].F3.x : r.lo), b = Math.min(b0, k < r.sets.length - 1 ? q.F3.x : b0), n = o.nth[k], w = s.sx(b) - s.sx(a); return b > a && w > n.length * fs * .56 ? T((s.sx(a) + s.sx(b)) / 2, m.t - 18, n, 'middle', 'font-weight="600"') : ''; }).join('') : '';
   // A label goes beside its point, where it touches no other label, point or curve; without room it is left out (the key names the colours).
-  const kept = [], dotsAt = P.map(q => [s.sx(q.x), s.sy(q.y)]), curves = [o.main, ...o.cmp.map(c => c.f), ...o.parts.map(c => c.f)], order = ['Fi', 'F1', 'F2', 'F0', 'F3', 'F4'];
+  const kept = [], dotsAt = P.map(q => [s.sx(q.x), s.sy(q.y)]), curves = [o.main, ...o.cmp.map(c => c.f)], order = ['Fi', 'F1', 'F2', 'F0', 'F3', 'F4'];
   const clear = (b, w) => curves.every(f => { const v = [0, .2, .4, .6, .8, 1].map(k => s.sy(f(s.x0 + (b.l + k * w - m.l) / (right - m.l) * (s.x1 - s.x0)))); return v.every(y => !(y > b.t - 1)) || v.every(y => !(y < b.t + fs + 1)); }); // the whole label on one side of each curve
   const far = (b, w, [u, v]) => Math.hypot(Math.max(b.l - u, 0, u - b.l - w), Math.max(b.t - v, 0, v - b.t - fs)), own = (b, w, x, y) => dotsAt.every(d => Math.hypot(d[0] - x, d[1] - y) < 4 || far(b, w, d) > far(b, w, [x, y]) + 4); // a label is clearly closer to its own point than to any other
   const tags = [...P].sort((a, b) => order.indexOf(base(a.id)) - order.indexOf(base(b.id))).map(q => {
@@ -86,7 +84,7 @@ export function forceChart(o, paper = false) {
   const id = paper ? 'p' : 'fc', clip = (n, y, h) => `<clipPath id="${id}${n}"><rect x="${m.l}" y="${r1(y)}" width="${right - m.l}" height="${r1(h)}"/></clipPath>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" ${paper ? `width="${W}" height="${H}" ` : ''}viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label)}${set ? `, ${esc(o.nth[o.zoom])}` : ''}"><defs>${clip(1, m.t - 6, h1 + 8)}${clip(2, yB - 2, yC - yB + 3)}</defs>${paper ? `<rect width="${W}" height="${H}" fill="#fff"/>` : ''}
 ${walls}${grid(Y, s.sy)}${grid(Z, sg)}<path d="M${m.l} ${r1(sg(0))}H${right}" stroke="${ink}"/><path d="M${m.l} ${yA}H${right}M${m.l} ${yC}H${right}${paper ? `M${m.l} ${m.t}V${yA}M${m.l} ${yB}V${yC}` : ''}" stroke="${ink}" stroke-width="${paper ? 1.3 : 1}" fill="none"/>${X.map(v => `<path d="M${r1(s.sx(v))} ${yC}v5" stroke="${ink}"/>${T(s.sx(v), yC + fs + 8, o.num(v))}`).join('')}${heads}${bands}
-${data.map(p => `<circle cx="${r1(s.sx(p[0]))}" cy="${r1(s.sy(p[1]))}" r="${o.points.length > 150 ? 2 : 3.2}" fill="#fff" stroke="#6d7a87" stroke-width="1.2"/>`).join('')}<g clip-path="url(#${id}1)">${o.parts.map(c => line(path(c.f, s), c.color, 1.5)).join('')}${o.cmp.map(c => line(path(c.f, s), c.color, 2, c.dash)).join('')}<g class="reveal">${line(path(o.main, s), RED, 2.5)}</g></g>
+${data.map(p => `<circle cx="${r1(s.sx(p[0]))}" cy="${r1(s.sy(p[1]))}" r="${o.points.length > 150 ? 2 : 3.2}" fill="#fff" stroke="#6d7a87" stroke-width="1.2"/>`).join('')}<g clip-path="url(#${id}1)">${o.cmp.map(c => line(path(c.f, s), c.color, 2, c.dash)).join('')}<g class="reveal">${line(path(o.main, s), RED, 2.5)}</g></g>
 <g clip-path="url(#${id}2)"><g class="reveal">${line(G.map((q, i) => (i ? 'L' : 'M') + r1(s.sx(q.x)) + ' ' + r1(Math.max(-9999, Math.min(9999, sg(q.g))))).join(''), GREEN, 2.25)}</g></g>${P.filter(q => !set || q.k === o.zoom).map(q => mark(q.id, q.k, s.sx(q.x), sg(q.g ?? 0), 4)).join('')}${P.map(q => mark(q.id, q.k, s.sx(q.x), s.sy(q.y), 5.2)).join('')}${tags}
 ${paper ? T(24, (m.t + yA) / 2, o.yName, 'middle', `transform="rotate(-90 24 ${r1((m.t + yA) / 2)})"`) + T(24, (yB + yC) / 2, o.force, 'middle', `transform="rotate(-90 24 ${r1((yB + yC) / 2)})"`) + T((m.l + right) / 2, yC + 48, o.xName) : `<text class="c-name" x="${m.l}" y="14" style="fill:${RED}">${esc(o.yName)}</text><text class="c-name" text-anchor="end" x="${right}" y="${H - 4}">${esc(o.xName)}</text><text class="c-name" x="${m.l}" y="${yB - 11}" stroke="#fff" stroke-width="5" paint-order="stroke" style="fill:${GREEN}">${esc(o.force)}</text>`}${leg}${key}<g class="cross"></g>${paper ? '' : `<rect class="c-hit" x="${m.l}" y="${m.t}" width="${right - m.l}" height="${yC - m.t}"/>`}</svg>`;
   return { s, m: { ...m, b: foot }, sg, yB, yC, svg, all };
@@ -99,13 +97,13 @@ export function residChart(o) {
 // Chart of the fit for a paper: thin uniform lines, Arial, no grid.
 export function paperChart(o) {
   const W = 800, H = 560, m = { l: 88, r: 24, t: 24, b: 70 }, s = scales(o.points, [o.main, ...o.cmp.map(c => c.f)], W, H, m), F = 'font-family="Arial, Helvetica, sans-serif"';
-  const tx = ticks(s.x0, s.x1, 7), ty = ticks(s.y0, s.y1, 6), L = [{ n: o.name, c: RED, d: '' }, ...[...o.cmp, ...o.parts].map(c => ({ n: c.name, c: c.color, d: c.dash ?? '' }))];
+  const tx = ticks(s.x0, s.x1, 7), ty = ticks(s.y0, s.y1, 6), L = [{ n: o.name, c: RED, d: '' }, ...o.cmp.map(c => ({ n: c.name, c: c.color, d: c.dash ?? '' }))];
   const line = (f, c, d) => `<path d="${path(f, s)}" fill="none" stroke="${c}" stroke-width="2.4" stroke-dasharray="${d}" clip-path="url(#p)"/>`, y0 = H - m.b;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><clipPath id="p"><rect x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}"/></clipPath></defs><rect width="${W}" height="${H}" fill="#fff"/>
 <g stroke="#000" stroke-width="1.3"><path d="M${m.l} ${m.t}V${y0}H${W - m.r}" fill="none"/>${ty.map(v => `<path d="M${m.l} ${r1(s.sy(v))}h-6"/>`).join('')}${tx.map(v => `<path d="M${r1(s.sx(v))} ${y0}v6"/>`).join('')}</g>
 <g ${F} font-size="17" fill="#000">${ty.map(v => `<text text-anchor="end" x="${m.l - 11}" y="${r1(s.sy(v)) + 6}">${esc(o.num(v))}</text>`).join('')}${tx.map(v => `<text text-anchor="middle" x="${r1(s.sx(v))}" y="${y0 + 25}">${esc(o.num(v))}</text>`).join('')}
 <text text-anchor="middle" font-size="19" x="${(m.l + W - m.r) / 2}" y="${H - 14}">${esc(o.xName)}</text><text text-anchor="middle" font-size="19" transform="translate(24 ${(m.t + y0) / 2}) rotate(-90)">${esc(o.yName)}</text>${L.length > 1 ? L.map((l, i) => `<path d="M${m.l + 18} ${m.t + 14 + i * 25}h34" stroke="${l.c}" stroke-width="2.4" stroke-dasharray="${l.d}"/><text x="${m.l + 62}" y="${m.t + 20 + i * 25}">${esc(l.n)}</text>`).join('') : ''}</g>
-${o.parts.map(c => line(c.f, c.color, '')).join('')}${o.cmp.map(c => line(c.f, c.color, c.dash)).join('')}${line(o.main, RED, '')}${o.points.map(p => `<circle cx="${r1(s.sx(p[0]))}" cy="${r1(s.sy(p[1]))}" r="4.5" fill="#000" stroke="#fff"/>`).join('')}</svg>`;
+${o.cmp.map(c => line(c.f, c.color, c.dash)).join('')}${line(o.main, RED, '')}${o.points.map(p => `<circle cx="${r1(s.sx(p[0]))}" cy="${r1(s.sy(p[1]))}" r="4.5" fill="#000" stroke="#fff"/>`).join('')}</svg>`;
 }
 
 // One quantity along x. o: id, main [[x, y]], cmp [{P, color, dash}], refs [{x, label}], lo, hi, num, label, W, H, color,

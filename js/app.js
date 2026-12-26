@@ -4,14 +4,14 @@ import { forces } from '../engine/forces.js';
 import { generate } from '../engine/generate.js';
 import { TEXT, UI, LANGS, FORCE, CURVE } from './text.js';
 import { EXAMPLES } from './examples.js';
-import { mainChart, forceChart, residChart, paperChart, esc, RED, GREEN, KINDS, PARTS } from './chart.js';
+import { mainChart, forceChart, residChart, paperChart, esc, RED, GREEN, KINDS } from './chart.js';
 import { forcesPart, actionPart, mechPart, drawForces, forceRows, lead, glyph, bare } from './forcesview.js';
 import { mathml } from './mathml.js';
 import { number as parse, rewrite, pasted, cells } from './parse.js';
 
 const $ = s => document.querySelector(s), MAX = 1000, MIN = 7, KEY = 'ppfm-data';
 const CMP = [{ color: '#15202b', dash: '9 6' }, { color: '#6d7a87', dash: '2 6' }];
-const S = { lang: 'pt', rows: [], x: '', y: '', sel: null, cmp: [], res: null, points: [], state: 'empty', done: 0, bad: 0, over: false, view: 'forces', q: 'force', mass: 'm', lo: null, hi: null, cut: null, zoom: null, pts: {}, gen: null,
+const S = { lang: 'pt', rows: [], x: '', y: '', sel: null, cmp: [], res: null, points: [], state: 'empty', done: 0, bad: 0, over: false, view: 'forces', q: 'force', mass: 'm', lo: null, hi: null, cut: null, zoom: null, pts: {}, more: false, gen: null,
   sums: [], pair: ['go', 'lo', ''], tried: null, want: null, raw: null, fitted: null, note: '', found: null }; // sums of curves: those in the list, the curves in the boxes (the 3rd may be empty), the last one tried, the one to open when ready; every fit and the points they are from; the search for the best sum (the one it suggests, the best of two, the best of three and how many of each were tried)
 const t = () => UI[S.lang], li = () => LANGS.indexOf(S.lang), name = id => TEXT[id].n[li()];
 const axis = k => S[k].trim() || k, locale = () => ({ pt: 'pt-BR', en: 'en-US', es: 'es' })[S.lang];
@@ -86,7 +86,7 @@ function order() { // the list, with the sums chosen so far
   if (!has(S.sel)) S.sel = S.res.ranked[0]?.id; S.cmp = S.cmp.filter(c => c !== S.sel && has(c));
 }
 const chosen = () => sumId(...S.pair.filter(Boolean)), phasesOf = id => PHASES(BY_ID[id]), simpler = id => S.res.ranked.find(r => phasesOf(r.id) < phasesOf(id)); // the best model with fewer phases, which the sum is to improve on
-function open(id) { S.sel = id; S.zoom = null; S.pts = {}; const one = simpler(id); S.cmp = one ? [one.id] : []; }
+function open(id) { S.sel = id; S.zoom = null; S.pts = {}; S.cmp = []; } // the curve alone on the chart: comparing is up to the boxes of the list
 const needs = id => BY_ID[id].np + 3; // fewest points for the AICc
 function addSum() {
   const id = chosen(), had = !BY_ID[id].sum || S.sums.includes(id); S.tried = id; S.note = '';
@@ -149,10 +149,8 @@ function ctx() {
 const chartBox = () => { const w = $('.plot')?.clientWidth || 760, W = Math.max(340, Math.min(1000, w)); return { W, H: Math.round(S.view === 'forces' ? Math.max(460, Math.min(680, W * .84)) : Math.max(300, Math.min(560, W * .64))) }; };
 const chartData = () => {
   const r = get(S.sel);
-  return { points: S.points, main: curve(r), name: name(r.id), cmp: S.cmp.map((id, i) => ({ f: curve(get(id)), name: name(id), ...CMP[i] })), xName: axis('x'), yName: axis('y'), num: tick, parts: parts(r) };
+  return { points: S.points, main: curve(r), name: name(r.id), cmp: S.cmp.map((id, i) => ({ f: curve(get(id)), name: name(id), ...CMP[i] })), xName: axis('x'), yName: axis('y'), num: tick };
 };
-const CURVES_OF = { dl: ['lo', 'lo'], dr: ['ri', 'ri'], tl: ['lo', 'lo', 'lo'] }; // the sums that are models of the workbook
-const parts = r => r.id !== S.tried || (S.view === 'forces' && view() !== null) ? [] : BY_ID[r.id].parts(r.p).map((f, k) => ({ f, color: PARTS[k], name: t().sum.part(CURVE[(BY_ID[r.id].sum ?? CURVES_OF[r.id])[k]].n[li()], k) }));
 // Points on the chart: at first those of the 1st phase, or all when one phase is open. The boxes below the chart change it, for each view.
 const view = () => analyse(get(S.sel)).multi ? S.zoom : null, picked = () => { const p = analyse(get(S.sel)).points ?? [], z = view(); return S.pts[z ?? 'whole'] ?? new Set(p.filter(q => z !== null || q.k === p[0].k && bare(q.id) !== 'F4').map(q => q.id)); };
 const forceData = () => { const T = FORCE[S.lang]; return { ...chartData(), pts: picked(), r: analyse(get(S.sel)), short: T.short, nth: T.nth, zoom: view(), force: T.gforce, label: T.main(name(S.sel)) }; };
@@ -181,16 +179,16 @@ function togglePoints(key, yes) {
   S.pts[view() ?? 'whole'] = on; drawChart(); $(`[data-pts="${key}"]`).focus({ preventScroll: true });
 }
 function forceKey(c) { // the curves only when there is more than one; then what the colours of the strip mean
-  const r = analyse(get(S.sel)), T = FORCE[S.lang]; const lines = c.cmp.length + c.parts.length; if (!r.sets) return lines ? legend(c) : '';
+  const r = analyse(get(S.sel)), T = FORCE[S.lang]; const lines = c.cmp.length; if (!r.sets) return lines ? legend(c) : '';
   return (lines ? `${legend(c)}<li class="br"></li>` : '') + KINDS.filter(k => r.stretches.some(q => q.kind === k)).map(k => `<li><i class="sw ${k}"></i>${T.short[k]}</li>`).join('');
 }
 function legend(c, others) {
   const key = (st, n) => `<li><svg viewBox="0 0 28 10" aria-hidden="true"><path d="M2 5h24" fill="none" stroke-linecap="round" ${st}/></svg>${esc(n)}</li>`;
-  return key(`stroke="${RED}" stroke-width="3"`, c.name) + c.cmp.map(q => key(`stroke="${q.color}" stroke-width="2.25" stroke-dasharray="${q.dash}"`, q.name)).join('') + c.parts.map(q => key(`stroke="${q.color}" stroke-width="1.8"`, q.name)).join('') + (others ? key('stroke="var(--faint)" stroke-width="1.5"', t().others) : '');
+  return key(`stroke="${RED}" stroke-width="3"`, c.name) + c.cmp.map(q => key(`stroke="${q.color}" stroke-width="2.25" stroke-dasharray="${q.dash}"`, q.name)).join('') + (others ? key('stroke="var(--faint)" stroke-width="1.5"', t().others) : '');
 }
 function drawDetail() {
   if (S.view === 'fit') return drawResid();
-  const l = $('.detail .legend'); if (l) l.innerHTML = legend({ ...chartData(), parts: [] }).replace(RED, 'var(--blue)'); drawForces($('.detail'), ctx());
+  const l = $('.detail .legend'); if (l) l.innerHTML = legend(chartData()).replace(RED, 'var(--blue)'); drawForces($('.detail'), ctx());
 }
 function showDetail() { $('.detail').innerHTML = detail(); drawDetail(); }
 function drawResid() {
@@ -218,12 +216,13 @@ function hover(s, m, r) {
     tip.innerHTML = `${esc(axis('x'))}: <b>${fmt(p[0])}</b><br>${t().obs}: <b>${fmt(p[1])}</b><br>${t().pred}: <b>${fmt(r.pred[best])}</b>`; place(tip, x * k, y * k, b);
   };
 }
+const TOP = 3; // the list opens with the best ones, so that the box of the sums is in sight; the others stay in the page for the printed report
 function rankTable() {
-  const T = t(), full = S.cmp.length >= CMP.length;
+  const T = t(), full = S.cmp.length >= CMP.length, n = S.res.ranked.length, extra = n > TOP, away = extra && !S.more;
   return `<div class="rank-head"><h2>${T.models}</h2><p>${T.order}. ${T.cmphelp}</p></div><div class="scroll"><table class="t rank"><thead><tr><th scope="col"><span class="sr">#</span></th><th scope="col" class="l">${T.model}</th><th scope="col" class="opt2">${T.r2a}</th><th scope="col" class="opt">${T.aicc}</th><th scope="col">${T.delta}</th><th scope="col">${T.cmp}</th></tr></thead><tbody>${S.res.ranked.map(r => {
     const on = r.id === S.sel, ck = S.cmp.includes(r.id);
-    return `<tr data-id="${r.id}" aria-selected="${on}"><td>${r.place}</td><th scope="row" class="l"><button type="button" aria-pressed="${on}">${name(r.id)}${r.flags.length ? `<span class="note">${T.care}</span>` : ''}</button></th><td class="opt2">${fixed(r.r2adj, 4)}</td><td class="opt">${fixed(r.aicc, 1)}</td><td>${r.delta ? fixed(r.delta, 1) : '0'}</td><td><input type="checkbox" aria-label="${esc(T.cmpone(name(r.id)))}"${ck ? ' checked' : ''}${on || (full && !ck) ? ' disabled' : ''}></td></tr>`;
-  }).join('')}</tbody></table></div>${S.res.rest.length ? `<details class="all"><summary>${T.out} (${S.res.rest.length})</summary><ul>${S.res.rest.map(r => `<li><b>${name(r.id)}</b>: ${T.reason[r.reason ?? 'n']}</li>`).join('')}</ul></details>` : ''}`;
+    return `<tr data-id="${r.id}" aria-selected="${on}"${away && r.place > TOP && !on && !ck ? ' class="away"' : ''}><td>${r.place}</td><th scope="row" class="l"><button type="button" aria-pressed="${on}">${name(r.id)}${r.flags.length ? `<span class="note">${T.care}</span>` : ''}</button></th><td class="opt2">${fixed(r.r2adj, 4)}</td><td class="opt">${fixed(r.aicc, 1)}</td><td>${r.delta ? fixed(r.delta, 1) : '0'}</td><td><input type="checkbox" aria-label="${esc(T.cmpone(name(r.id)))}"${ck ? ' checked' : ''}${on || (full && !ck) ? ' disabled' : ''}></td></tr>`;
+  }).join('')}</tbody></table></div>${extra ? `<button type="button" class="link" id="more" aria-expanded="${S.more}">${S.more ? T.less(TOP) : T.more(n)}</button>` : ''}${S.res.rest.length ? `<details class="all${away ? ' away' : ''}"><summary>${T.out} (${S.res.rest.length})</summary><ul>${S.res.rest.map(r => `<li><b>${name(r.id)}</b>: ${T.reason[r.reason ?? 'n']}</li>`).join('')}</ul></details>` : ''}`;
 }
 function detail() {
   const T = t(), r = get(S.sel), x = TEXT[r.id], l = li(), num = (v, d) => `<td>${fmt(v, d)}</td>`, tiny = 1e-6 * Math.max(...S.points.map(p => Math.abs(p[1]))); // below this a residual is rounding, shown as 0
@@ -349,6 +348,7 @@ $('#result').addEventListener('click', e => {
   if (e.target.id === 'r-reset') { S.lo = S.hi = S.cut = null; drawRange(); drawChart(); showDetail(); return $('#r-hi').focus({ preventScroll: true }); }
   if (e.target.id === 'sum-go') { if (e.target.getAttribute('aria-busy') !== 'true') addSum(); return; }
   if (e.target.id === 'sum-all') { if (e.target.getAttribute('aria-busy') !== 'true') searchSums(); return; }
+  if (e.target.id === 'more') { S.more = !S.more; $('.ranking .list').innerHTML = rankTable(); return $('#more').focus({ preventScroll: true }); }
   if (e.target.id === 'sum-drop') return dropSums();
   const { view, q, mass, zoom, pts } = e.target.dataset;
   if (pts) return togglePoints(pts, e.target.checked);
