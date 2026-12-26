@@ -38,9 +38,10 @@ export function forces(m, p, lo, hi) {
       if (s.rise === n.rise) { end = c; while (end < N && s.rise * (s.level - G[end + 1].y) >= 0) end++; } else end = top('y', c, z, s.rise);
       if (end <= c + 1 || end >= z) { r.partial = true; end = z; }
     }
-    const up = top('g', Math.max(a + (k ? 1 : 0), 1), c), dn = top('g', c + 1 > N ? N : c + 1, end, -1), q = { rise: s.rise, start: a };
+    // A phase that starts right at its own inflection, because the one before runs up to it, has no stretch before it: its F1 is there, at the edge.
+    const or = i => i < 0 ? c : i, up = or(top('g', Math.max(a + (k ? 1 : 0), 1), c)), dn = top('g', c + 1 > N ? N : c + 1, end, -1), q = { rise: s.rise, start: a };
     q.F1 = pt(up, up <= a + 1); q.F2 = pt(dn, dn >= end); q.Fi = multi ? pt(c) : { ...pt(c), x: s.centre, y: m.f(s.centre, p), v: m.j(s.centre, p)[1], g: 0 };
-    q.P1 = pt(top('a', Math.max(a, G[0].a === null ? 1 : 0), c, s.rise)); q.P2 = pt(top('a', c, end, -s.rise));
+    q.P1 = pt(or(top('a', Math.max(a, G[0].a === null ? 1 : 0), c, s.rise))); q.P2 = pt(top('a', c, end, -s.rise));
     if (last) { const j = third(dn + 1, N); if (j > 0) q.F3 = pt(j, j <= dn + 1 || j >= N - 3); } else q.F3 = pt(end);
     out.push(q); a = end;
   }
