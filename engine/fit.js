@@ -143,6 +143,10 @@ export function statistics(m, p, data) {
   return r;
 }
 
+// Two curves of a sum that cancel each other: one rises and the other falls, both by more than the data ever change. The fit can
+// look excellent, but the phases mean nothing. Such a solution is kept only when there is no other, and is flagged.
+const opposed = ([a, b], y) => a * b < 0 && Math.min(Math.abs(a), Math.abs(b)) > Math.max(...y) - Math.min(...y);
+
 // reason: why the model was not fitted. flags: what the reader should know about the curve that was.
 export function fit(m, data) {
   const c = context(data), n = data.length;
@@ -163,12 +167,14 @@ export function fit(m, data) {
     const step = V.map(v => (v[0].at(-1) - v[0][0]) / (v[0].length - 1) / 2), few = t => full(t, xSmall, ySmall), all = t => full(t, x, y);
     const starts = grid.map(t => [solve(t, xSmall, ySmall) ?? BAD, t]).filter(g => g[0] < BAD).sort((a, b) => a[0] - b[0]);
     const chosen = []; // the best starts, kept apart from each other
-    for (const g of starts) { if (chosen.length >= (V.length > 3 ? 16 : 8)) break; if (chosen.every(q => q[1].some((v, j) => Math.abs(v - g[1][j]) > 2.5 * step[j]))) chosen.push(g); }
+    for (const g of starts) { if (chosen.length >= (m.sum ? 40 : V.length > 3 ? 16 : 8)) break; if (chosen.every(q => q[1].some((v, j) => Math.abs(v - g[1][j]) > 2.5 * step[j]))) chosen.push(g); }
     // Long data sets are searched on a sample; the best solutions are then finished on every point.
-    const from = chosen.map(g => marquardt(few, g[1], step)).sort((a, b) => a[0] - b[0]).slice(0, 4);
+    const from = chosen.map(g => marquardt(few, g[1], step)).sort((a, b) => a[0] - b[0]).slice(0, m.sum ? 8 : 4);
     for (const [, t0] of from) {
       const a = marquardt(all, t0, step), b = nelderMead(t => solve(t, x, y) ?? BAD, a[1], step.map(v => v / 20), 500);
-      if (b[0] < BAD && (!best || b[0] < best.sse)) best = { sse: b[0], t: b[1], s, V, beta: qr(x.map(m.phi(b[1], s, c)), y).beta };
+      if (!(b[0] < BAD) || (best && b[0] >= best.sse && !best.void)) continue;
+      const beta = qr(x.map(m.phi(b[1], s, c)), y).beta, z = !!m.sum && opposed(beta, y);
+      if (!best || (z === best.void ? b[0] < best.sse : best.void)) best = { sse: b[0], t: b[1], s, V, beta, void: z };
     }
   }
   if (!best) return { id: m.id, reason: 'fail' };
@@ -179,6 +185,8 @@ export function fit(m, data) {
   const near = best.t.some((v, j) => { const [, a, b] = best.V[j], e = 1e-3 * (b - a); return v - a < e || b - v < e; });
   if (near) r.flags.push('limit');
   if (r.df > 0 && !r.se) r.flags.push('singular');
+  if (best.void) r.flags.push('cancel');
+  if (m.sum && n < 2 * m.np) r.flags.push('thin');
   const ys = data.map(d => d[1]), a = Math.min(...ys), b = Math.max(...ys);
   for (let i = 0; i <= 400; i++) { const v = m.f(c.lo + c.L * i / 400, p); if (!Number.isFinite(v) || v > b + .35 * (b - a) || v < a - .35 * (b - a)) { if (n > 0 && Math.max(...r.pred) <= b + .3 * (b - a) && Math.min(...r.pred) >= a - .3 * (b - a)) r.flags.push('swing'); break; } }
   return r;

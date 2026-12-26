@@ -1,17 +1,18 @@
-import { BY_ID, MODELS } from '../engine/models.js';
+import { BY_ID, MODELS, CURVES, PHASES, sumId } from '../engine/models.js';
 import { rank } from '../engine/fit.js';
 import { forces } from '../engine/forces.js';
 import { generate } from '../engine/generate.js';
-import { TEXT, UI, LANGS, FORCE } from './text.js';
+import { TEXT, UI, LANGS, FORCE, CURVE } from './text.js';
 import { EXAMPLES } from './examples.js';
-import { mainChart, forceChart, residChart, paperChart, esc, RED, GREEN, KINDS } from './chart.js';
+import { mainChart, forceChart, residChart, paperChart, esc, RED, GREEN, KINDS, PARTS } from './chart.js';
 import { forcesPart, actionPart, mechPart, drawForces, forceRows, lead, glyph, bare } from './forcesview.js';
 import { mathml } from './mathml.js';
 import { number, cells } from './parse.js';
 
 const $ = s => document.querySelector(s), MAX = 1000, MIN = 7, KEY = 'ppfm-data';
 const CMP = [{ color: '#15202b', dash: '9 6' }, { color: '#6d7a87', dash: '2 6' }];
-const S = { lang: 'pt', rows: [], x: '', y: '', sel: null, cmp: [], res: null, points: [], state: 'empty', done: 0, bad: 0, over: false, view: 'forces', q: 'force', mass: 'm', lo: null, hi: null, cut: null, zoom: null, pts: {}, gen: null };
+const S = { lang: 'pt', rows: [], x: '', y: '', sel: null, cmp: [], res: null, points: [], state: 'empty', done: 0, bad: 0, over: false, view: 'forces', q: 'force', mass: 'm', lo: null, hi: null, cut: null, zoom: null, pts: {}, gen: null,
+  sums: [], pair: ['go', 'lo'], tried: null, want: null, raw: null, fitted: null, note: '' }; // sums of two curves: those in the list, the pair in the boxes, the last one tried, the one to open when ready; every fit and the points they are from
 const t = () => UI[S.lang], li = () => LANGS.indexOf(S.lang), name = id => TEXT[id].n[li()];
 const axis = k => S[k].trim() || k, locale = () => ({ pt: 'pt-BR', en: 'en-US', es: 'es' })[S.lang];
 
@@ -43,40 +44,75 @@ function count() {
 }
 let timer, source = null;
 function changed(delay = 350) {
-  read(); count(); clearTimeout(timer);
-  try { localStorage.setItem(KEY, JSON.stringify({ x: S.x, y: S.y, g: S.gen, rows: S.rows.filter(r => r.some(c => c.trim())) })); } catch { /* private mode: the data stay on the page only */ }
+  read(); count(); clearTimeout(timer); keep();
   timer = setTimeout(run, delay);
 }
-function load(rows, x = '', y = '', g = null) {
+function keep() { try { localStorage.setItem(KEY, JSON.stringify({ x: S.x, y: S.y, g: S.gen, s: S.sums, rows: S.rows.filter(r => r.some(c => c.trim())) })); } catch { /* private mode: the data stay on the page only */ } }
+function load(rows, x = '', y = '', g = null, sums = []) {
+  S.sums = [...new Set([...sums, g])].filter(id => BY_ID[id]?.sum); S.tried = S.sums.at(-1) ?? null; S.want = null; S.note = '';
   S.gen = TEXT[g] ? g : null; source = null; $('#ungen').hidden = true;
   S.over = rows.length > MAX; S.rows = rows.slice(0, MAX).map(r => [String(r[0] ?? ''), String(r[1] ?? '')]); S.x = x; S.y = y; S.sel = null; S.cmp = []; S.lo = S.hi = S.cut = S.zoom = null; S.pts = {};
   $('#xname').value = x; $('#yname').value = y; drawRows(); changed(0);
 }
 
 /* fitting, in a few workers side by side, one model at a time each; typing again discards the run in progress */
-const SLOW = ['dr', 'tl', 'g5', 'dl', 'r5'], rankOf = i => (SLOW.indexOf(MODELS[i].id) + 1) || 99, ORDER = MODELS.map((_, i) => i).sort((a, b) => rankOf(a) - rankOf(b)); // the longest first, so no worker is left alone with one at the end
+const SLOW = ['dr', 'tl', 'g5', 'dl', 'r5'], rankOf = id => (SLOW.indexOf(id) + 1) || 99, ORDER = MODELS.map(m => m.id).sort((a, b) => rankOf(a) - rankOf(b)); // the longest first, so no worker is left alone with one at the end
 const CREW = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)), hire = () => Array.from({ length: CREW }, () => new Worker(new URL('../engine/worker.js', import.meta.url), { type: 'module' }));
 let crew = hire(), fitting = false, job = 0;
-function run() {
+function run(only) { // only: ids of sums to fit and add to the fits already made
   const P = S.points, nx = new Set(P.map(p => p[0])).size; if (fitting) { crew.forEach(w => w.terminate()); crew = hire(); fitting = false; } job++;
   if (!P.length || P.length < MIN || nx < 4) { S.state = P.length ? 'few' : 'empty'; S.res = null; return render(); }
   if (P.every(p => p[1] === P[0][1])) { S.state = 'flat'; S.res = null; return render(); }
-  const mine = job; S.done = 0; S.state = 'busy'; S.res ? $('#result').classList.add('busy') : render();
-  const results = new Array(MODELS.length), queue = ORDER.slice(); let left = MODELS.length; fitting = true;
-  const next = w => { if (queue.length) w.postMessage({ job, i: queue.shift(), points: P }); };
-  const fail = () => { if (mine === job && fitting) { crew.forEach(w => w.terminate()); crew = hire(); fitting = false; S.state = 'fail'; S.res = null; render(); } };
+  const mine = job, queue = only?.slice() ?? [...S.sums, ...ORDER], many = queue.length, raw = new Map(only ? S.raw : []); let left = many; fitting = true; S.done = 0;
+  if (only) drawSum(true); else { S.state = 'busy'; S.res ? $('#result').classList.add('busy') : render(); }
+  const next = w => { if (queue.length) w.postMessage({ job, id: queue.shift(), points: P }); };
+  const fail = () => { if (mine === job && fitting) { crew.forEach(w => w.terminate()); crew = hire(); fitting = false; S.want = null; if (only) { S.sums = S.sums.filter(id => !only.includes(id)); S.tried = null; S.note = t().sum.fail; keep(); return drawSum(); } S.state = 'fail'; S.res = null; render(); } };
   const got = (w, data) => {
     if (mine !== job || !fitting) return;
     if (data.error) return fail();
-    results[data.i] = data.r; next(w);
-    if (--left) { S.done = 1 - left / MODELS.length; const m = $('.meter i'); if (m) m.style.transform = `scaleX(${S.done})`; return; }
+    raw.set(data.id, data.r); next(w);
+    if (--left) { S.done = 1 - left / many; const m = $('.meter i'); if (m) m.style.transform = `scaleX(${S.done})`; return; }
     fitting = false;
-    S.res = rank(results); S.state = S.res.ranked.length ? 'ok' : 'fail';
-    if (!S.res.ranked.some(r => r.id === S.sel)) S.sel = S.res.ranked[0]?.id;
-    S.cmp = S.cmp.filter(c => c !== S.sel && S.res.ranked.some(r => r.id === c)); render(true);
+    S.raw = raw; S.fitted = P; order(); S.state = S.res.ranked.length ? 'ok' : 'fail';
+    if (S.want && get(S.want)) open(S.want); S.want = null; only ? refresh(true) : render(true);
   };
   for (const w of crew) { w.onerror = fail; w.onmessage = e => got(w, e.data); next(w); }
 }
+
+/* sums of two curves: fitted when asked for, they join the list as any other model */
+function order() { // the list, with the sums chosen so far
+  S.res = rank([...MODELS.map(m => m.id), ...S.sums].map(id => S.raw.get(id))); const has = id => S.res.ranked.some(r => r.id === id);
+  if (!has(S.sel)) S.sel = S.res.ranked[0]?.id; S.cmp = S.cmp.filter(c => c !== S.sel && has(c));
+}
+const single = () => S.res.ranked.find(r => PHASES(BY_ID[r.id]) === 1); // the best curve of one phase
+function open(id) { S.sel = id; S.zoom = null; S.pts = {}; const one = single(); S.cmp = one ? [one.id] : []; } // a sum opens beside the curve it is to improve on
+const needs = id => BY_ID[id].np + 3; // fewest points for the AICc
+function addSum() {
+  const id = sumId(...S.pair), had = !BY_ID[id].sum || S.sums.includes(id); S.tried = id; S.note = '';
+  if (had && !fitting && S.fitted === S.points) { if (get(id)) open(id); return refresh(true); }
+  if (!had) S.sums.push(id); S.want = id; keep(); if (S.fitted === S.points && !fitting) return run([id]);
+  clearTimeout(timer); run();
+}
+function dropSums() { S.sums = []; S.tried = null; S.note = ''; S.zoom = null; S.pts = {}; keep(); order(); refresh(); $('#sum-go').focus({ preventScroll: true }); }
+function verdict() { // did it improve the result? By the AICc, against the best curve of one phase, which discounts the extra parameters
+  const T = t().sum, id = S.tried; if (S.note || !id) return S.note;
+  const r = get(id), one = single(), first = S.res.ranked[0]; if (!r) { const q = S.res.rest.find(z => z.id === id); return q ? T.out(name(id), t().reason[q.reason ?? 'n']) : ''; }
+  if (r.flags.includes('cancel')) return `${T.void(name(id))} ${t().flag.cancel}`;
+  const d = one && one.aicc - r.aicc, k = d >= 2 ? 'yes' : d > -2 ? 'close' : 'no';
+  return [one ? T[k](name(id), name(one.id), fixed(Math.abs(d), 1)) : '', r.place === 1 ? (k === 'yes' ? T.first : '') : k === 'no' && first.id === one?.id ? '' : T.place(r.place, name(first.id)), r.flags.length ? T.warn : ''].filter(Boolean).join(' ');
+}
+function sumBox() {
+  const T = t().sum, choose = i => `<label class="field"><span>${i ? T.two : T.one}</span><select data-pair="${i}">${Object.keys(CURVES).map(k => `<option value="${k}"${S.pair[i] === k ? ' selected' : ''}>${CURVE[k].n[li()]}</option>`).join('')}</select></label>`;
+  return `<h2>${T.h}</h2><p class="hint">${T.d}</p><div class="pair">${choose(0)}${choose(1)}</div><button type="button" class="btn" id="sum-go">${T.go}</button><p id="sum-say" role="status"></p><button type="button" class="link" id="sum-drop">${T.drop}</button>`;
+}
+function drawSum(busy = false) { // what changes in the box: the boxes and the button stay, and so does the focus
+  const T = t().sum, k = needs(sumId(...S.pair)), n = S.points.length, short = n < k;
+  $('#sum-go').disabled = short; $('#sum-go').setAttribute('aria-busy', busy); $('#sum-say').innerHTML = busy ? T.busy : short ? T.need(k, n) : verdict(); $('#sum-drop').hidden = !S.sums.length || busy;
+}
+function refresh(first) { // the parts of the result that a new list changes, without moving the page
+  $('#result .head').innerHTML = headline(); drawList(); drawRange(); drawChart(first); showDetail(); if (first) $('#sum-say').scrollIntoView({ block: 'nearest' }); // the answer may be below the fold of the list
+}
+function drawList() { $('.ranking .list').innerHTML = rankTable(); drawSum(); }
 
 /* result */
 const get = id => S.res.ranked.find(r => r.id === id), curve = r => x => BY_ID[r.id].f(x, r.p);
@@ -97,8 +133,10 @@ function ctx() {
 const chartBox = () => { const w = $('.plot')?.clientWidth || 760, W = Math.max(340, Math.min(1000, w)); return { W, H: Math.round(S.view === 'forces' ? Math.max(460, Math.min(680, W * .84)) : Math.max(300, Math.min(560, W * .64))) }; };
 const chartData = () => {
   const r = get(S.sel);
-  return { points: S.points, main: curve(r), name: name(r.id), cmp: S.cmp.map((id, i) => ({ f: curve(get(id)), name: name(id), ...CMP[i] })), xName: axis('x'), yName: axis('y'), num: tick };
+  return { points: S.points, main: curve(r), name: name(r.id), cmp: S.cmp.map((id, i) => ({ f: curve(get(id)), name: name(id), ...CMP[i] })), xName: axis('x'), yName: axis('y'), num: tick, parts: parts(r) };
 };
+const CURVES_OF = { dl: ['lo', 'lo'], dr: ['ri', 'ri'] }; // the pairs that are models of the workbook
+const parts = r => r.id !== S.tried || (S.view === 'forces' && view() !== null) ? [] : BY_ID[r.id].parts(r.p).map((f, k) => ({ f, color: PARTS[k], name: t().sum.part(CURVE[(BY_ID[r.id].sum ?? CURVES_OF[r.id])[k]].n[li()], k) }));
 // Points on the chart: at first those of the 1st phase, or all when one phase is open. The boxes below the chart change it, for each view.
 const view = () => analyse(get(S.sel)).multi ? S.zoom : null, picked = () => { const p = analyse(get(S.sel)).points ?? [], z = view(); return S.pts[z ?? 'whole'] ?? new Set(p.filter(q => z !== null || q.k === p[0].k && bare(q.id) !== 'F4').map(q => q.id)); };
 const forceData = () => { const T = FORCE[S.lang]; return { ...chartData(), pts: picked(), r: analyse(get(S.sel)), short: T.short, nth: T.nth, zoom: view(), force: T.gforce, label: T.main(name(S.sel)) }; };
@@ -127,16 +165,16 @@ function togglePoints(key, yes) {
   S.pts[view() ?? 'whole'] = on; drawChart(); $(`[data-pts="${key}"]`).focus({ preventScroll: true });
 }
 function forceKey(c) { // the curves only when there is more than one; then what the colours of the strip mean
-  const r = analyse(get(S.sel)), T = FORCE[S.lang]; if (!r.sets) return c.cmp.length ? legend(c) : '';
-  return (c.cmp.length ? `${legend(c)}<li class="br"></li>` : '') + KINDS.filter(k => r.stretches.some(q => q.kind === k)).map(k => `<li><i class="sw ${k}"></i>${T.short[k]}</li>`).join('');
+  const r = analyse(get(S.sel)), T = FORCE[S.lang]; const lines = c.cmp.length + c.parts.length; if (!r.sets) return lines ? legend(c) : '';
+  return (lines ? `${legend(c)}<li class="br"></li>` : '') + KINDS.filter(k => r.stretches.some(q => q.kind === k)).map(k => `<li><i class="sw ${k}"></i>${T.short[k]}</li>`).join('');
 }
 function legend(c, others) {
   const key = (st, n) => `<li><svg viewBox="0 0 28 10" aria-hidden="true"><path d="M2 5h24" fill="none" stroke-linecap="round" ${st}/></svg>${esc(n)}</li>`;
-  return key(`stroke="${RED}" stroke-width="3"`, c.name) + c.cmp.map(q => key(`stroke="${q.color}" stroke-width="2.25" stroke-dasharray="${q.dash}"`, q.name)).join('') + (others ? key('stroke="var(--faint)" stroke-width="1.5"', t().others) : '');
+  return key(`stroke="${RED}" stroke-width="3"`, c.name) + c.cmp.map(q => key(`stroke="${q.color}" stroke-width="2.25" stroke-dasharray="${q.dash}"`, q.name)).join('') + c.parts.map(q => key(`stroke="${q.color}" stroke-width="1.8"`, q.name)).join('') + (others ? key('stroke="var(--faint)" stroke-width="1.5"', t().others) : '');
 }
 function drawDetail() {
   if (S.view === 'fit') return drawResid();
-  const l = $('.detail .legend'); if (l) l.innerHTML = legend(chartData()).replace(RED, 'var(--blue)'); drawForces($('.detail'), ctx());
+  const l = $('.detail .legend'); if (l) l.innerHTML = legend({ ...chartData(), parts: [] }).replace(RED, 'var(--blue)'); drawForces($('.detail'), ctx());
 }
 function showDetail() { $('.detail').innerHTML = detail(); drawDetail(); }
 function drawResid() {
@@ -190,7 +228,7 @@ function render(first) {
   const el = $('#result'), T = t(); el.classList.remove('busy'); $('#gen').disabled = !(source ?? S).res; $('#dl').disabled = S.state !== 'ok' && !(S.state === 'busy' && S.res);
   const say = (h, p) => { el.innerHTML = `<div class="blank"><h1>${h}</h1><p>${p}</p></div>`; };
   if (S.res && S.state !== 'fail') {
-    el.innerHTML = `${headline()}<div class="top"><figure><p class="lead2"></p><div class="zoom" hidden></div><div class="plot"></div><ul class="legend"></ul><fieldset class="pts" hidden></fieldset><div class="range"></div></figure><div class="ranking">${rankTable()}</div><section class="detail">${detail()}</section></div>`; drawRange(); drawChart(first); drawDetail();
+    el.innerHTML = `<div class="head">${headline()}</div><div class="top"><figure><p class="lead2"></p><div class="zoom" hidden></div><div class="plot"></div><ul class="legend"></ul><fieldset class="pts" hidden></fieldset><div class="range"></div></figure><div class="ranking"><div class="list">${rankTable()}</div><section class="sum" aria-label="${T.sum.h}">${sumBox()}</section></div><section class="detail">${detail()}</section></div>`; drawSum(); drawRange(); drawChart(first); drawDetail();
   } else if (S.state === 'busy') el.innerHTML = `<div aria-busy="true"><h1>${T.working}</h1><div class="meter"><i style="transform:scaleX(0)"></i></div><div class="top skel"><i style="height:420px"></i><i style="height:420px"></i></div></div>`;
   else if (S.state === 'few') say(T.few, T.fewd(S.points.length)); else if (S.state === 'flat') say(T.flat, T.flatd); else if (S.state === 'fail') say(T.fail, T.faild); else say(T.empty, T.emptyd);
 }
@@ -207,8 +245,8 @@ function setRange() {
   S.lo = same(lo, a) ? null : lo; S.hi = same(hi, b) ? null : hi; S.cut = null; drawRange(); drawChart(); showDetail();
 }
 function pick(id) { // keeps the page where it is and the focus on the chosen row
-  if (id === S.sel) return; S.sel = id; S.zoom = null; S.cmp = S.cmp.filter(c => c !== id);
-  $('.ranking').innerHTML = rankTable(); drawRange(); drawChart(); showDetail(); $(`tr[data-id=${id}] button`).focus({ preventScroll: true });
+  if (id === S.sel) return; S.sel = id; if (BY_ID[id].sum) { S.tried = id; S.note = ''; } S.zoom = null; S.cmp = S.cmp.filter(c => c !== id);
+  drawList(); drawRange(); drawChart(); showDetail(); $(`tr[data-id=${id}] button`).focus({ preventScroll: true });
 }
 
 /* output */
@@ -232,7 +270,7 @@ function csv() { // semicolon and decimal comma in Portuguese and Spanish, as Ex
 const b64 = { enc: s => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), dec: s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))) };
 const ACTIONS = {
   png, svg: () => save(new Blob([figure()], { type: 'image/svg+xml' }), `${file()}.svg`), csv: () => save(new Blob([csv()], { type: 'text/csv;charset=utf-8' }), showing() ? `${file()}.csv` : 'ppfm.csv'), print: () => window.print(),
-  link: () => copy(`${location.origin}${location.pathname}?lang=${S.lang}#d=${b64.enc(JSON.stringify({ x: S.x, y: S.y, g: S.gen ?? undefined, p: S.points.flat() }))}`),
+  link: () => copy(`${location.origin}${location.pathname}?lang=${S.lang}#d=${b64.enc(JSON.stringify({ x: S.x, y: S.y, g: S.gen ?? undefined, s: S.sums.length ? S.sums : undefined, p: S.points.flat() }))}`),
 };
 
 /* language and events */
@@ -249,7 +287,7 @@ function menu() { const T = t(), G = S.view === 'forces' ? { pngd: FORCE[S.lang]
 const openExample = i => { load(EXAMPLES[i][1].map(p => p.map(cellText))); S.sel = EXAMPLES[i][2]; }; // opens on the model of the author's sheet
 $('#langs').onclick = e => { const l = e.target.dataset.lang; if (l) setLang(l); };
 $('#examples').onchange = e => { if (e.target.value) openExample(+e.target.value); };
-$('#clear').onclick = () => { const old = [S.rows, S.x, S.y, S.gen]; $('#examples').value = ''; load([]); $('#rows input').focus(); undo = old; };
+$('#clear').onclick = () => { const old = [S.rows, S.x, S.y, S.gen, S.sums]; $('#examples').value = ''; load([]); $('#rows input').focus(); undo = old; };
 /* test data: drawn from a fitted model; the fit and the data they came from are kept, to draw again or go back */
 $('#gen').onclick = () => {
   const { res, sel, points } = source ?? S, xs = points.map(p => p[0]);
@@ -258,7 +296,7 @@ $('#gen').onclick = () => {
 };
 $('#gen-no').onclick = () => $('#gen-box').close();
 $('#gen-box form').onsubmit = e => {
-  const from = source ?? { res: S.res, points: S.points, back: [S.rows, S.x, S.y, S.gen] }, id = $('#gen-model').value, [lo, hi, n, noise] = ['lo', 'hi', 'n', 'noise'].map(k => number($(`#gen-${k}`).value)), r = from.res.ranked.find(q => q.id === id);
+  const from = source ?? { res: S.res, points: S.points, back: [S.rows, S.x, S.y, S.gen, S.sums] }, id = $('#gen-model').value, [lo, hi, n, noise] = ['lo', 'hi', 'n', 'noise'].map(k => number($(`#gen-${k}`).value)), r = from.res.ranked.find(q => q.id === id);
   const bad = !(hi > lo) ? 'range' : !(Number.isInteger(n) && n >= MIN && n <= MAX) ? 'n' : !(noise >= 0 && noise <= 100) ? 'noise' : null, pts = bad ? [] : generate(curve(r), lo, hi, n, noise);
   if (bad || pts.length < MIN) { e.preventDefault(); $('#gen-bad').textContent = t().genbad[bad ?? 'none']; return $(`#gen-${{ range: 'hi', none: 'lo' }[bad ?? 'none'] ?? bad}`).focus(); }
   $('#examples').value = ''; undo = null; load(pts.map(p => p.map(cellText)), S.x, S.y, id); source = { ...from, sel: id, lo, hi }; $('#ungen').hidden = false;
@@ -284,7 +322,7 @@ document.querySelector('.grid').addEventListener('paste', e => {
   let r = +(e.target.dataset.r ?? 0), c = +(e.target.dataset.c ?? 0); const wide = g.some(q => q.length > 1), first = g[0];
   if (wide) c = 0;
   if (first.every(v => v && Number.isNaN(number(v))) && g.length > 1) { g.shift(); if (wide) { [S.x, S.y] = first; $('#xname').value = S.x; $('#yname').value = S.y ?? ''; S.y ??= ''; } else { S[c ? 'y' : 'x'] = first[0]; $(c ? '#yname' : '#xname').value = first[0]; } }
-  if (wide && r === 0) { S.rows = []; S.gen = source = S.sel = S.lo = S.hi = S.cut = S.zoom = null; S.cmp = []; S.pts = {}; $('#ungen').hidden = true; } // a full paste at the top replaces what was there
+  if (wide && r === 0) { S.rows = []; S.gen = source = S.sel = S.lo = S.hi = S.cut = S.zoom = S.tried = S.want = null; S.cmp = []; S.sums = []; S.note = ''; S.pts = {}; $('#ungen').hidden = true; } // a full paste at the top replaces what was there
   S.over = r + g.length > MAX;
   g.slice(0, MAX - r).forEach((q, i) => { const k = r + i; while (S.rows.length <= k) S.rows.push(['', '']); if (wide) S.rows[k] = [q[0] ?? '', q[1] ?? '']; else S.rows[k][c] = q[0]; });
   $('#examples').value = ''; drawRows(); changed(0);
@@ -292,20 +330,22 @@ document.querySelector('.grid').addEventListener('paste', e => {
 $('#result').addEventListener('click', e => {
   if (e.target.id === 'latex') return copy(TEXT[S.sel].tex.replace(/′/g, "'").replace(/″/g, "''"));
   if (e.target.id === 'r-reset') { S.lo = S.hi = S.cut = null; drawRange(); drawChart(); showDetail(); return $('#r-hi').focus({ preventScroll: true }); }
+  if (e.target.id === 'sum-go') { if (e.target.getAttribute('aria-busy') !== 'true') addSum(); return; }
+  if (e.target.id === 'sum-drop') return dropSums();
   const { view, q, mass, zoom, pts } = e.target.dataset;
   if (pts) return togglePoints(pts, e.target.checked);
   if (zoom) { S.zoom = +zoom ? +zoom - 1 : null; drawChart(); return $(`[data-zoom="${zoom}"]`).focus({ preventScroll: true }); }
   if (view) { if (view !== S.view) { S.view = view; menu(); drawRange(); drawChart(); showDetail(); $(`[data-view=${view}]`).focus({ preventScroll: true }); } return; }
   if (q || mass) { if (q) S.q = q; else S.mass = mass; const c = ctx(); $('#mech').innerHTML = mechPart(c); drawForces($('.detail'), c, 'mech'); return $(q ? `[data-q=${q}]` : `[data-mass=${mass}]`).focus({ preventScroll: true }); }
   const tr = e.target.closest('.rank tbody tr'); if (!tr) return;
-  if (e.target.type === 'checkbox') { const id = tr.dataset.id; S.cmp = e.target.checked ? [...S.cmp, id] : S.cmp.filter(c => c !== id); $('.ranking').innerHTML = rankTable(); drawChart(); if (S.view === 'forces') showDetail(); $(`tr[data-id=${id}] input`).focus({ preventScroll: true }); }
+  if (e.target.type === 'checkbox') { const id = tr.dataset.id; S.cmp = e.target.checked ? [...S.cmp, id] : S.cmp.filter(c => c !== id); $('.ranking .list').innerHTML = rankTable(); drawChart(); if (S.view === 'forces') showDetail(); $(`tr[data-id=${id}] input`).focus({ preventScroll: true }); }
   else if (e.target.cellIndex !== 5) pick(tr.dataset.id);
 });
 $('#result').addEventListener('input', e => { // how far the action is added
   if (e.target.id !== 'cut') return; const r = analyse(get(S.sel)), i = +e.target.value; S.cut = i >= 3000 ? null : r.G[i].x;
   const c = ctx(); $('#cut-x').innerHTML = fmt(c.cut); e.target.setAttribute('aria-valuetext', `${c.X} = ${plain(c.cut)}`); $('#action').innerHTML = actionPart(c); drawForces($('.detail'), c, 'ke');
 });
-$('#result').addEventListener('change', e => { if (e.target.id === 'r-lo' || e.target.id === 'r-hi') setRange(); });
+$('#result').addEventListener('change', e => { const i = e.target.dataset.pair; if (i) { S.pair[i] = e.target.value; S.note = ''; drawSum(); } if (e.target.id === 'r-lo' || e.target.id === 'r-hi') setRange(); });
 $('#result').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id?.startsWith('r-') && e.target.tagName === 'INPUT') e.target.blur(); });
 const heat = (e, on) => { const id = e.target.closest?.('.rank tbody tr')?.dataset.id, p = id && document.querySelector(`.c-faint[data-id=${id}]`); if (p) p.classList.toggle('hot', on); };
 $('#result').addEventListener('pointerover', e => heat(e, true)); $('#result').addEventListener('pointerout', e => heat(e, false));
@@ -321,7 +361,7 @@ const ask = new URLSearchParams(location.search).get('lang') ?? saved('ppfm-lang
 setLang(LANGS.includes(ask) ? ask : 'en', false);
 let start = null;
 try {
-  if (location.hash.startsWith('#d=')) { const d = JSON.parse(b64.dec(location.hash.slice(3))), p = d.p.map(Number); if (p.every(Number.isFinite)) start = [Array.from({ length: p.length / 2 }, (_, i) => [cellText(p[2 * i]), cellText(p[2 * i + 1])]), String(d.x ?? ''), String(d.y ?? ''), d.g]; history.replaceState(null, '', location.pathname + location.search); }
-  else { const d = JSON.parse(saved(KEY)); if (d?.rows?.length) start = [d.rows, d.x, d.y, d.g]; }
+  if (location.hash.startsWith('#d=')) { const d = JSON.parse(b64.dec(location.hash.slice(3))), p = d.p.map(Number); if (p.every(Number.isFinite)) start = [Array.from({ length: p.length / 2 }, (_, i) => [cellText(p[2 * i]), cellText(p[2 * i + 1])]), String(d.x ?? ''), String(d.y ?? ''), d.g, d.s]; history.replaceState(null, '', location.pathname + location.search); }
+  else { const d = JSON.parse(saved(KEY)); if (d?.rows?.length) start = [d.rows, d.x, d.y, d.g, d.s]; }
 } catch { /* broken link or storage: open the example */ }
 if (start) load(...start); else { $('#examples').value = '0'; openExample(0); }

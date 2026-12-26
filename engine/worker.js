@@ -1,5 +1,5 @@
-import { fit, MODELS } from './fit.js';
-onmessage = ({ data: { job, i, points } }) => {
-  try { postMessage({ job, i, r: fit(MODELS[i], points) }); }
+import { fit, BY_ID } from './fit.js';
+onmessage = ({ data: { job, id, points } }) => {
+  try { postMessage({ job, id, r: fit(BY_ID[id], points) }); }
   catch (e) { postMessage({ job, error: String(e) }); }
 };
