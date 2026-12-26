@@ -6,6 +6,8 @@
 //   vars(c, s)    for each theta: [grid, lowest, highest]; c describes the data (see context() in fit.js)
 //   phi(t, s)(x)  columns that multiply the linear coefficients; what depends on theta alone is worked out once, before the points
 //   out(t, b, s)  theta + linear coefficients -> the workbook's parameters
+//   slots         of a sum: for each curve, its share of theta (from, np), which of those is the inflection (mid) and fill(X, v, t),
+//                 which writes its column of phi at every X into v; false when one is not finite
 //   signs         variants of the curve (rising or falling) searched separately
 const { exp, log, log1p, max, abs } = Math, pow = Math.pow;
 export const lin = (a, b, n) => Array.from({ length: n }, (_, i) => a + (b - a) * i / (n - 1));
@@ -27,6 +29,13 @@ const richards = (x, a, b, c, d) => {
 // The curves alone, with amplitude 1, for the search: the y of logistic() and richards().
 const rise = (k, b) => x => 1 / (1 + exp(-k * (x - b)));
 const bend = (b, c, d) => { const B = b - 1, flat = abs(B) < 1e-7; return x => { const q = exp(-c * (x - d)); return 1 + B * q <= 0 ? NaN : exp(flat ? -q : -log1p(B * q) / B); }; };
+// The same two, a whole column at a time.
+const riseAll = (X, v, k, b) => { for (let i = 0; i < X.length; i++) { const z = 1 / (1 + exp(-k * (X[i] - b))); if (z - z !== 0) return false; v[i] = z; } return true; };
+const bendAll = (X, v, b, c, d) => {
+  const B = b - 1, flat = abs(B) < 1e-7;
+  for (let i = 0; i < X.length; i++) { const q = exp(-c * (X[i] - d)), z = 1 + B * q <= 0 ? NaN : exp(flat ? -q : -log1p(B * q) / B); if (z - z !== 0) return false; v[i] = z; }
+  return true;
+};
 const sum = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const single = (centre, level) => p => [{ centre: centre(p), level: level(p), rise: 1 }];
 const step = (list) => list.map(([centre, level], i) => ({ centre, level, rise: level >= (i ? list[i - 1][1] : 0) ? 1 : -1 }));
@@ -77,6 +86,7 @@ const LIST = [
     phases: ([a, , , d, A, , , D]) => step([[d, a], [D, A]]),
     vars: c => { const b = [lg(1.05, 5, 3), log(.05), log(30)], k = rateIn(c, 5), d = placeIn(c, 8); return [b, k, d, b, k, d]; },
     ok: t => t[2] < t[5],
+    slots: [0, 3].map(o => ({ from: o, np: 3, mid: 2, fill: (X, v, t) => bendAll(X, v, exp(t[o]), exp(t[o + 1]), t[o + 2]) })),
     phi: ([b, r, d, B, R, D]) => { const y = bend(exp(b), exp(r), d), z = bend(exp(B), exp(R), D); return x => [y(x), z(x)]; },
     out: ([b, r, d, B, R, D], [a, A]) => [a, exp(b), exp(r), d, a + A, exp(B), exp(R), D] },
   { id: 'dl', sheet: 'Double Logistic DL', np: 6,
@@ -84,6 +94,7 @@ const LIST = [
     phases: ([a, b, , A, B]) => step([[b, a], [B, A]]),
     vars: c => { const k = rateIn(c, 6), b = placeIn(c, 10); return [b, k, b, k]; },
     ok: t => t[0] < t[2],
+    slots: [0, 2].map(o => ({ from: o, np: 2, mid: 0, fill: (X, v, t) => riseAll(X, v, exp(t[o + 1]), t[o]) })),
     phi: ([b, r, B, R]) => { const y = rise(exp(r), b), z = rise(exp(R), B); return x => [y(x), z(x)]; },
     out: ([b, r, B, R], [a, A]) => [a, b, exp(r), a + A, B, exp(R)] },
   // As in the workbook the third amplitude is a'' - a' - a, so the curve ends at a'' - a.
@@ -92,6 +103,7 @@ const LIST = [
     phases: ([a, b, , A, B, , Z, D]) => step([[b, a], [B, A], [D, Z - a]]),
     vars: c => { const k = rateIn(c, 4), b = placeIn(c, 8); return [b, k, b, k, b, k]; },
     ok: t => t[0] < t[2] && t[2] < t[4],
+    slots: [0, 2, 4].map(o => ({ from: o, np: 2, mid: 0, fill: (X, v, t) => riseAll(X, v, exp(t[o + 1]), t[o]) })),
     phi: ([b, r, B, R, D, Q]) => { const y = rise(exp(r), b), z = rise(exp(R), B), w = rise(exp(Q), D); return x => [y(x), z(x), w(x)]; },
     out: ([b, r, B, R, D, Q], [a, A, Z]) => [a, b, exp(r), a + A, B, exp(R), Z + 2 * a + A, D, exp(Q)] },
 ];
@@ -101,6 +113,7 @@ export const MODELS = LIST.map(whole);
 // Sums of two or three curves chosen by the person, not in the workbook. a is the y where the 1st phase ends, a' where the 2nd
 // ends and so on, up to the upper asymptote; the curves are fitted together. Every curve of a sum has a rate c; those with an inflection
 // parameter call it d and those with a shape call it b. Parameters after the amplitude:
+//   fill    phi for a whole column: t from place o on
 //   np      how many there are                            j(x, A, q)   the curve with amplitude A, as j() above
 //   centre  x of the inflection                           vars, phi    the grid (coarser in a sum of three) and the curve alone, for the search; theta starts with that x
 const weibull = (x, A, [b, c]) => {
@@ -110,11 +123,12 @@ const weibull = (x, A, [b, c]) => {
 const inflection = (b, c) => pow((b - 1) / b, 1 / b) / c;
 const grid = (c, three) => [placeIn(c, three ? 8 : 10), rateIn(c, three ? 4 : 6)];
 export const CURVES = {
-  go: { np: 2, j: (x, A, [c, d]) => richards(x, A, 1, c, d), centre: q => q[1], vars: grid, phi: ([d, r]) => bend(1, exp(r), d), out: ([d, r]) => [exp(r), d] },
-  lo: { np: 2, j: (x, A, [c, d]) => logistic(x, A, c, d), centre: q => q[1], vars: grid, phi: ([d, r]) => rise(exp(r), d), out: ([d, r]) => [exp(r), d] },
-  ri: { np: 3, j: (x, A, [b, c, d]) => richards(x, A, b, c, d), centre: q => q[2], vars: (c, three) => [...grid(c, three), [three ? [log(1.05), log(2.5)] : [log(1.05), log(2), log(5)], log(.05), log(30)]], phi: ([d, r, b]) => bend(exp(b), exp(r), d), out: ([d, r, b]) => [exp(b), exp(r), d] },
+  go: { np: 2, j: (x, A, [c, d]) => richards(x, A, 1, c, d), centre: q => q[1], vars: grid, phi: ([d, r]) => bend(1, exp(r), d), fill: (X, v, t, o) => bendAll(X, v, 1, exp(t[o + 1]), t[o]), out: ([d, r]) => [exp(r), d] },
+  lo: { np: 2, j: (x, A, [c, d]) => logistic(x, A, c, d), centre: q => q[1], vars: grid, phi: ([d, r]) => rise(exp(r), d), fill: (X, v, t, o) => riseAll(X, v, exp(t[o + 1]), t[o]), out: ([d, r]) => [exp(r), d] },
+  ri: { np: 3, j: (x, A, [b, c, d]) => richards(x, A, b, c, d), centre: q => q[2], vars: (c, three) => [...grid(c, three), [three ? [log(1.05), log(2.5)] : [log(1.05), log(2), log(5)], log(.05), log(30)]], phi: ([d, r, b]) => bend(exp(b), exp(r), d), fill: (X, v, t, o) => bendAll(X, v, exp(t[o + 2]), exp(t[o + 1]), t[o]), out: ([d, r, b]) => [exp(b), exp(r), d] },
   // Searched by the inflection and a rate comparable to that of the others: shape = 1 + rate * inflection, always with an inflection.
-  we: { np: 2, minX: 0, j: weibull, centre: ([b, c]) => b > 1 ? inflection(b, c) : NaN, vars: grid, phi: ([d, r]) => { const b = 1 + exp(r) * d, k = inflection(b, d); return x => -Math.expm1(-pow(x * k, b)); }, out: ([d, r]) => { const b = 1 + exp(r) * d; return [b, inflection(b, d)]; } },
+  we: { np: 2, minX: 0, j: weibull, centre: ([b, c]) => b > 1 ? inflection(b, c) : NaN, vars: grid, phi: ([d, r]) => { const b = 1 + exp(r) * d, k = inflection(b, d); return x => -Math.expm1(-pow(x * k, b)); },
+    fill: (X, v, t, o) => { const b = 1 + exp(t[o + 1]) * t[o], k = inflection(b, t[o]); for (let i = 0; i < X.length; i++) { const z = -Math.expm1(-pow(X[i] * k, b)); if (z - z !== 0) return false; v[i] = z; } return true; }, out: ([d, r]) => { const b = 1 + exp(r) * d; return [b, inflection(b, d)]; } },
 };
 const combine = ids => {
   const C = ids.map(k => CURVES[k]), three = ids.length === 3, [P, Q, Z] = C, from = n => C.map((_, i) => C.slice(0, i).reduce((t, q) => t + q.np + n, 0)); // where each curve starts
@@ -125,6 +139,7 @@ const combine = ids => {
     phases: p => { const A = args(p); return step(C.map((q, i) => [q.centre(A[i]), p[at[i]]])); },
     vars: c => C.flatMap(q => q.vars(c, three)),
     ok: t => th.every((k, i) => (!i || t[th[i - 1]] < t[k]) && (ids[i] !== 'we' || t[k] > 0)),
+    slots: C.map((q, i) => ({ from: th[i], np: q.np, mid: 0, fill: (X, v, t) => q.fill(X, v, t, th[i]) })),
     phi: t => { const T = own(t), y = P.phi(T[0]), z = Q.phi(T[1]); if (!three) return x => [y(x), z(x)]; const w = Z.phi(T[2]); return x => [y(x), z(x), w(x)]; },
     out: (t, b) => { let level = 0; return own(t).flatMap((u, i) => [level = i ? level + b[i] : b[0], ...C[i].out(u)]); } });
 };

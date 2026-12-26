@@ -58,52 +58,100 @@ function trial(row, X, y, tol = 1e-9) {
     let d = 0; for (let i = 0; i < n; i++) { const z = v[i] / q; v[i] = z; d += z * r[i]; }
     sse = 0; for (let i = 0; i < n; i++) { const z = r[i] - d * v[i]; r[i] = z; sse += z * z; }
   }
-  left = r; return sse;
+  left = r.length === n ? r : r.subarray(0, n); return sse;
+}
+
+// The same for a sum of curves (slots in models.js), where each curve makes one column out of its own share of theta. From one trial to the
+// next most curves stay as they were: their columns are kept, and so is the work on the columns before the first that changed.
+// Gives a function of theta, with the residuals of the last trial in `left`.
+const KEEP = 4; // columns kept for each curve: that of the point being improved and those of the steps around it
+function together(slots, X, y, tol = 1e-9) {
+  const n = X.length, m = slots.length, use = new Array(m).fill(null), V = slots.map(() => new Float64Array(n)), R = slots.map(() => new Float64Array(n)), sums = new Array(m);
+  const kept = slots.map(q => Array.from({ length: KEEP }, () => ({ at: new Array(q.np).fill(NaN), v: new Float64Array(n), ok: false }))), turn = new Array(m).fill(0);
+  const column = (j, t) => {
+    const { from, np, fill } = slots[j], K = kept[j];
+    next: for (let i = 0; i < KEEP; i++) { const a = K[i].at; for (let k = 0; k < np; k++) if (a[k] !== t[from + k]) continue next; return K[i]; }
+    let i = turn[j]; if (K[i] === use[j]) i = (i + 1) % KEEP; turn[j] = (i + 1) % KEEP;
+    const c = K[i]; for (let k = 0; k < np; k++) c.at[k] = t[from + k]; c.ok = fill(X, c.v, t); return c;
+  };
+  const now = new Array(m);
+  return t => {
+    for (let j = 0; j < m; j++) if (!(now[j] = column(j, t)).ok) return null;
+    let j = 0; while (j < m && use[j] === now[j]) j++;
+    for (let k = j; k < m; k++) use[k] = null;
+    for (; j < m; j++) {
+      const a = now[j].v, v = V[j], r = R[j], p = j ? R[j - 1] : y; let q = 0;
+      for (let i = 0; i < n; i++) { const z = a[i]; q += z * z; }
+      q = Math.sqrt(q); if (!(q > 1e-150) || q === Infinity) return null;
+      if (j) {
+        let u = V[0], d = 0;
+        for (let i = 0; i < n; i++) { const z = a[i] / q; v[i] = z; d += u[i] * z; }
+        for (let s = 1; s < 2 * j; s++) { const w = V[s % j]; let e = 0; for (let i = 0; i < n; i++) { const z = v[i] - d * u[i]; v[i] = z; e += w[i] * z; } u = w; d = e; }
+        q = 0; for (let i = 0; i < n; i++) { const z = v[i] - d * u[i]; v[i] = z; q += z * z; }
+      } else { const s = q; q = 0; for (let i = 0; i < n; i++) { const z = a[i] / s; v[i] = z; q += z * z; } }
+      q = Math.sqrt(q); if (!(q > tol)) return null;
+      let d = 0; for (let i = 0; i < n; i++) { const z = v[i] / q; v[i] = z; d += z * p[i]; }
+      let sse = 0; for (let i = 0; i < n; i++) { const z = p[i] - d * v[i]; r[i] = z; sse += z * z; }
+      sums[j] = sse; use[j] = now[j];
+    }
+    left = R[m - 1]; return sums[m - 1];
+  };
 }
 
 export function nelderMead(f, x0, step, iters = 1500) {
   const n = x0.length; let S = [x0, ...x0.map((_, i) => x0.map((v, j) => i === j ? v + step[j] : v))].map(x => [f(x), x]);
-  let mark = null, since = 0, span = 1;
+  let mark = null, since = 0, span = 1, whole = true; const c = new Array(n); // whole: every vertex is new, not only the last
+  const at = (k, w) => { const x = new Array(n); for (let j = 0; j < n; j++) x[j] = c[j] + k * (w[j] - c[j]); return [f(x), x]; };
   for (let it = 0; it < iters; it++) {
-    S.sort((a, b) => a[0] - b[0]);
+    if (whole) { S.sort((a, b) => a[0] - b[0]); whole = false; }
+    else { const v = S[n]; let i = n; while (i > 0 && S[i - 1][0] > v[0]) { S[i] = S[i - 1]; i--; } S[i] = v; } // only the last one changed: it goes where a sort would put it
     if (S[n][0] - S[0][0] <= 1e-14 * Math.abs(S[0][0]) && S[n][1].every((v, j) => Math.abs(v - S[0][1][j]) <= 1e-8 * (Math.abs(v) + 1e-8))) break;
     // At the limit of the arithmetic the simplex goes round the same positions for ever. Each step depends only on the one before,
     // so once a position comes back, the whole turns left to do are skipped: the answer is the one the last step would give.
     since++; if (mark && S.every((v, i) => v === mark[i] || (v[0] === mark[i][0] && v[1].every((u, j) => Object.is(u, mark[i][1][j]))))) { iters = it + (iters - it) % since; mark = null; span = Infinity; if (it === iters) break; } else if (since >= span) { mark = S.slice(); since = 0; span *= 2; }
-    const c = x0.map((_, j) => { let t = 0; for (let i = 0; i < n; i++) t += S[i][1][j]; return t / n; }), w = S[n][1];
-    const at = k => { const x = c.map((v, j) => v + k * (w[j] - v)); return [f(x), x]; };
-    const r = at(-1);
-    if (r[0] < S[0][0]) { const e = at(-2); S[n] = e[0] < r[0] ? e : r; }
+    for (let j = 0; j < n; j++) { let t = 0; for (let i = 0; i < n; i++) t += S[i][1][j]; c[j] = t / n; }
+    const w = S[n][1], r = at(-1, w);
+    if (r[0] < S[0][0]) { const e = at(-2, w); S[n] = e[0] < r[0] ? e : r; }
     else if (r[0] < S[n - 1][0]) S[n] = r;
     else {
-      const k = at(r[0] < S[n][0] ? -.5 : .5);
+      const k = at(r[0] < S[n][0] ? -.5 : .5, w);
       if (k[0] < Math.min(r[0], S[n][0])) S[n] = k;
-      else S = S.map((v, i) => { if (!i) return v; const x = v[1].map((u, j) => (u + S[0][1][j]) / 2); return [f(x), x]; });
+      else whole = true, S = S.map((v, i) => { if (!i) return v; const x = v[1].map((u, j) => (u + S[0][1][j]) / 2); return [f(x), x]; });
     }
   }
   return S.sort((a, b) => a[0] - b[0])[0];
 }
 
-// Levenberg-Marquardt on theta alone; `solve` gives the residuals left by the best linear coefficients for each theta.
+// Levenberg-Marquardt on theta alone; `solve` gives the sum of squares left by the best linear coefficients for each theta, or null, with the residuals in `left`.
+const room = k => ({ e: new Float64Array(k), o: new Float64Array(k) }); let desk = { n: 0, size: 0 }; // kept from one call to the next
 export function marquardt(solve, t0, step, iters = 80) {
-  let t = t0, q = solve(t), mu = 1e-2; if (!q) return [BAD, t0];
-  const n = t.length;
+  let t = t0, sse = solve(t), mu = 1e-2; if (sse === null) return [BAD, t0];
+  const n = t.length, size = left.length;
+  if (desk.n !== n || desk.size !== size) desk = { n, size, ...room(size), J: t.map(() => new Float64Array(size)), A: t.map(() => new Float64Array(n)), M: t.map(() => new Float64Array(n + 1)), g: new Float64Array(n), d: new Float64Array(n) };
+  const { J, A, M, g, d } = desk; let { e, o } = desk; // e: the residuals at t; o: those of the step tried
+  e.set(left);
   for (let it = 0; it < iters && mu < 1e12; it++) {
-    const J = t.map((v, j) => { const h = 1e-4 * step[j], u = t.slice(); u[j] = v + h; let w = solve(u), d = h; if (!w) { u[j] = v - h; w = solve(u); d = -h; } if (!w) return w; const o = w.r, e = q.r; for (let i = 0; i < o.length; i++) o[i] = (o[i] - e[i]) / d; return o; });
-    if (J.some(c => !c)) break;
-    const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; }, A = J.map(a => J.map(b => dot(a, b))), g = J.map(a => dot(a, q.r));
+    const u = t.slice();
+    let all = true;
+    for (let j = 0; j < n; j++) {
+      let h = 1e-4 * step[j]; u[j] = t[j] + h; if (solve(u) === null) { u[j] = t[j] - h; h = -h; if (solve(u) === null) { all = false; break; } }
+      u[j] = t[j]; const c = J[j], w = left; for (let i = 0; i < size; i++) c[i] = (w[i] - e[i]) / h;
+    }
+    if (!all) break;
+    for (let a = 0; a < n; a++) { const p = J[a]; for (let b = a; b < n; b++) { const q = J[b]; let s = 0; for (let i = 0; i < size; i++) s += p[i] * q[i]; A[a][b] = A[b][a] = s; } let s = 0; for (let i = 0; i < size; i++) s += p[i] * e[i]; g[a] = s; }
     let moved = false;
     while (mu < 1e12) {
-      const M = A.map((r, i) => [...r.map((z, j) => z + (i === j ? mu * (z || 1e-30) : 0)), -g[i]]); // Gauss elimination
-      for (let c = 0; c < n; c++) { let k = c; for (let i = c + 1; i < n; i++) if (Math.abs(M[i][c]) > Math.abs(M[k][c])) k = i; [M[c], M[k]] = [M[k], M[c]]; for (let i = c + 1; i < n; i++) { const f = M[i][c] / M[c][c]; for (let j = c; j <= n; j++) M[i][j] -= f * M[c][j]; } }
-      const d = new Array(n); for (let i = n - 1; i >= 0; i--) { let s = M[i][n]; for (let j = i + 1; j < n; j++) s -= M[i][j] * d[j]; d[i] = s / M[i][i]; }
-      const u = t.map((v, j) => v + Math.max(-4 * step[j], Math.min(4 * step[j], d[j]))), w = u.every(Number.isFinite) && solve(u);
-      if (w && w.sse < q.sse) { moved = q.sse - w.sse > 1e-13 * q.sse; t = u; q = w; mu = Math.max(mu / 8, 1e-12); break; }
+      for (let i = 0; i < n; i++) { const r = M[i], a = A[i]; for (let j = 0; j < n; j++) r[j] = a[j] + (i === j ? mu * (a[j] || 1e-30) : 0); r[n] = -g[i]; } // Gauss elimination
+      for (let c = 0; c < n; c++) { let k = c; for (let i = c + 1; i < n; i++) if (Math.abs(M[i][c]) > Math.abs(M[k][c])) k = i; const w = M[c]; M[c] = M[k]; M[k] = w; for (let i = c + 1; i < n; i++) { const f = M[i][c] / M[c][c]; for (let j = c; j <= n; j++) M[i][j] -= f * M[c][j]; } }
+      for (let i = n - 1; i >= 0; i--) { let s = M[i][n]; for (let j = i + 1; j < n; j++) s -= M[i][j] * d[j]; d[i] = s / M[i][i]; }
+      const v = new Array(n); let fine = true; for (let j = 0; j < n; j++) { v[j] = t[j] + Math.max(-4 * step[j], Math.min(4 * step[j], d[j])); if (!Number.isFinite(v[j])) fine = false; }
+      const w = fine ? solve(v) : null;
+      if (w !== null && w < sse) { moved = sse - w > 1e-13 * sse; t = v; sse = w; o.set(left); const z = e; e = o; o = z; mu = Math.max(mu / 8, 1e-12); break; }
       mu *= 5;
     }
     if (!moved) break;
   }
-  return [q.sse, t];
+  return [sse, t];
 }
 
 export function context(data) {
@@ -147,6 +195,60 @@ export function statistics(m, p, data) {
 // look excellent, but the phases mean nothing. Such a solution is kept only when there is no other, and is flagged.
 const opposed = (b, y) => Math.min(Math.max(...b), -Math.min(...b)) > Math.max(...y) - Math.min(...y);
 
+// Every point of the grid, from the best to the worst (the first one first when equal), as [sum of squares, theta].
+function every(V, cost) {
+  let grid = [[]]; for (const v of V) grid = grid.flatMap(g => v[0].map(z => [...g, z]));
+  return grid.map(t => [cost(t) ?? BAD, t]).filter(g => g[0] < BAD).sort((a, b) => a[0] - b[0]);
+}
+// The same for a sum of curves. Each curve has few columns in the grid, and the work on the first ones serves every combination with the
+// next: the operations are those of together(), in the same order. The phases are in order, so a curve only goes with those centred after it.
+// The points come one at a time, as most are never asked for.
+function* survey(m, V, X, y, tol = 1e-9) {
+  const n = X.length, K = m.slots.length, last = K - 1, at = new Array(V.length).fill(0), cost = [], who = [];
+  const sets = m.slots.map(({ from, np, mid, fill }) => {
+    let own = [[]]; for (let k = 0; k < np; k++) own = own.flatMap(g => V[from + k][0].map(z => [...g, z]));
+    return own.map(p => {
+      if (!p.every((z, k) => z >= V[from + k][1] && z <= V[from + k][2])) return null;
+      const v = new Float64Array(n); p.forEach((z, k) => { at[from + k] = z; }); if (!fill(X, v, at)) return null;
+      let q = 0; for (let i = 0; i < n; i++) q += v[i] * v[i]; q = Math.sqrt(q); if (!(q > 1e-150) || q === Infinity) return null;
+      for (let i = 0; i < n; i++) v[i] /= q; return { p, v, mid: p[mid], first: 0 }; // first: what it has in common with the first column in use
+    });
+  });
+  const Q = m.slots.map(() => new Float64Array(n)), R = m.slots.map(() => new Float64Array(n)), t = new Array(V.length).fill(0);
+  const go = (j, code) => {
+    const { from, np } = m.slots[j], S = sets[j], v = Q[j], r = R[j], p = j ? R[j - 1] : y, before = j ? t[m.slots[j - 1].from + m.slots[j - 1].mid] : -Infinity, u0 = Q[0];
+    for (let a = 0; a < S.length; a++) {
+      const c = S[a]; if (!c || !(before < c.mid)) continue;
+      for (let k = 0; k < np; k++) t[from + k] = c.p[k];
+      if (j === last && !m.ok(t)) continue;
+      const w0 = c.v; let q = 0;
+      if (!j) for (let i = 0; i < n; i++) { const z = w0[i]; v[i] = z; q += z * z; }
+      else {
+        let u = u0, d = 0, from0 = w0;
+        if (j === 1) { for (let i = 0; i < n; i++) d += u[i] * w0[i]; } else d = c.first;
+        for (let s = 1; s < 2 * j; s++) { const w = Q[s % j]; let e = 0; for (let i = 0; i < n; i++) { const z = from0[i] - d * u[i]; v[i] = z; e += w[i] * z; } u = w; d = e; from0 = v; }
+        for (let i = 0; i < n; i++) { const z = from0[i] - d * u[i]; v[i] = z; q += z * z; }
+      }
+      q = Math.sqrt(q); if (!(q > tol)) continue;
+      let d = 0; for (let i = 0; i < n; i++) { const z = v[i] / q; v[i] = z; d += z * p[i]; }
+      if (j === last) { let sse = 0; for (let i = 0; i < n; i++) { const z = p[i] - d * v[i]; sse += z * z; } if (sse < BAD) { cost.push(sse); who.push(code * S.length + a); } continue; }
+      for (let i = 0; i < n; i++) r[i] = p[i] - d * v[i];
+      if (!j && K > 2) for (const c of sets[2]) if (c) { let e = 0; for (let i = 0; i < n; i++) e += v[i] * c.v[i]; c.first = e; }
+      go(j + 1, code * S.length + a);
+    }
+  };
+  go(0, 0);
+  // a heap: the best on top
+  const H = Uint32Array.from(cost, (_, i) => i), less = (a, b) => cost[a] < cost[b] || (cost[a] === cost[b] && a < b); let size = H.length;
+  const sink = i => { const z = H[i]; for (;;) { let k = 2 * i + 1; if (k >= size) break; if (k + 1 < size && less(H[k + 1], H[k])) k++; if (!less(H[k], z)) break; H[i] = H[k]; i = k; } H[i] = z; };
+  for (let i = (size >> 1) - 1; i >= 0; i--) sink(i);
+  while (size) {
+    const i = H[0]; H[0] = H[--size]; sink(0);
+    const p = []; let code = who[i]; for (let j = last; j >= 0; j--) { const S = sets[j]; p.unshift(...S[code % S.length].p); code = Math.floor(code / S.length); }
+    yield [cost[i], p];
+  }
+}
+
 // reason: why the model was not fitted. flags: what the reader should know about the curve that was.
 export function fit(m, data) {
   const c = context(data), n = data.length;
@@ -157,17 +259,15 @@ export function fit(m, data) {
   let best = null;
   for (const s of m.signs ?? [1]) {
     const V = m.vars(c, s);
+    const sumOf = m.slots && new Map([xSmall, x].map((X, i) => [X, together(m.slots, X, i ? y : ySmall)]));
     const solve = (t, X, Y) => {
       for (let j = 0; j < t.length; j++) if (!(t[j] >= V[j][1] && t[j] <= V[j][2])) return null;
       if (m.ok && !m.ok(t)) return null;
-      return trial(m.phi(t, s, c), X, Y);
+      return sumOf ? sumOf.get(X)(t) : trial(m.phi(t, s, c), X, Y);
     };
-    const full = (t, X, Y) => { const sse = solve(t, X, Y); return sse === null ? null : { sse, r: left.slice(0, X.length) }; }; // with the residuals
-    let grid = [[]]; for (const v of V) grid = grid.flatMap(g => v[0].map(z => [...g, z]));
-    const step = V.map(v => (v[0].at(-1) - v[0][0]) / (v[0].length - 1) / 2), few = t => full(t, xSmall, ySmall), all = t => full(t, x, y);
-    const starts = grid.map(t => [solve(t, xSmall, ySmall) ?? BAD, t]).filter(g => g[0] < BAD).sort((a, b) => a[0] - b[0]);
+    const step = V.map(v => (v[0].at(-1) - v[0][0]) / (v[0].length - 1) / 2), few = t => solve(t, xSmall, ySmall), all = t => solve(t, x, y);
     const chosen = []; // the best starts, kept apart from each other
-    for (const g of starts) { if (chosen.length >= (m.sum ? 40 : V.length > 3 ? 16 : 8)) break; if (chosen.every(q => q[1].some((v, j) => Math.abs(v - g[1][j]) > 2.5 * step[j]))) chosen.push(g); }
+    for (const g of m.slots ? survey(m, V, xSmall, ySmall) : every(V, few)) { if (chosen.length >= (m.sum ? 40 : V.length > 3 ? 16 : 8)) break; if (chosen.every(q => q[1].some((v, j) => Math.abs(v - g[1][j]) > 2.5 * step[j]))) chosen.push(g); }
     // Long data sets are searched on a sample; the best solutions are then finished on every point.
     const from = chosen.map(g => marquardt(few, g[1], step)).sort((a, b) => a[0] - b[0]).slice(0, m.sum ? 8 : 4);
     for (const [, t0] of from) {

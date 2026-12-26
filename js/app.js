@@ -44,7 +44,7 @@ function count() {
   $('#count').innerHTML = `<b>${t().count(S.points.length)}</b>${S.bad ? ' ' + t().badcells(S.bad) : ''}${S.over ? ' ' + t().over : ''}`;
 }
 let timer, source = null;
-function changed(delay = 350) {
+function changed(delay = 200) {
   read(); count(); clearTimeout(timer); keep();
   timer = setTimeout(run, delay);
 }
@@ -58,24 +58,46 @@ function load(rows, x = '', y = '', g = null, sums = []) {
 
 /* fitting, in a few workers side by side, one model at a time each; typing again discards the run in progress */
 const SLOW = ['dr', 'tl', 'g5', 'dl', 'r5'], rankOf = id => (SLOW.indexOf(id) + 1) || 99, ORDER = MODELS.map(m => m.id).sort((a, b) => rankOf(a) - rankOf(b)); // the longest first, so no worker is left alone with one at the end
-const CREW = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)), hire = () => Array.from({ length: CREW }, () => new Worker(new URL('../engine/worker.js', import.meta.url), { type: 'module' }));
+const CORES = (navigator.hardwareConcurrency || 4) - 1, crewOf = n => Math.max(1, Math.min(n, CORES)), hand = () => new Worker(new URL('../engine/worker.js', import.meta.url), { type: 'module' }), hire = () => Array.from({ length: crewOf(4) }, hand);
+const grow = () => { while (crew.length < crewOf(8)) crew.push(hand()); }; // for the sums, which are many
 let crew = hire(), fitting = false, job = 0;
+const renew = () => { crew.forEach(w => w.terminate()); crew = hire(); fitting = false; ahead = null; };
+// With the result on the screen, the sums are tried in the background, so that the answer is there when the person asks for the best one.
+// ahead: that run, { queue, left, many, want }; want: what the person has asked for meanwhile, the best sum (true) or one of them (its id).
+const LONG = 150; let ahead = null, soon; // with more points than this, or on a small processor, it would take too long: only when asked
+function later() { clearTimeout(soon); if (S.points.length <= LONG && CORES > 2) soon = setTimeout(() => { if (!fitting && !ahead && S.state === 'ok' && S.fitted === S.points && !document.hidden) tryAhead(); }, 250); }
+function tryAhead() {
+  const queue = tests().filter(id => !S.raw.has(id)), P = S.points, raw = S.raw; if (!queue.length) return;
+  const mine = ahead = { queue, left: queue.length, many: queue.length, want: null }; job++; grow();
+  const next = w => { if (queue.length) w.postMessage({ job, id: queue.shift(), points: P }); };
+  const fail = () => { if (mine !== ahead) return; const { want } = mine; renew(); if (want) want === true ? run(tests().filter(id => !raw.has(id)), true) : addSum(); };
+  for (const w of crew) {
+    w.onerror = fail;
+    w.onmessage = ({ data }) => {
+      if (mine !== ahead) return; if (data.error) return fail();
+      raw.set(data.id, data.r); next(w); if (!--mine.left) ahead = null;
+      if (mine.want === data.id) { mine.want = null; addSum(); } else if (mine.want === true) { if (mine.left) progress(1 - mine.left / mine.many); else bestSums(); }
+    };
+    next(w);
+  }
+}
+const progress = v => { S.done = v; const m = $('.meter i'); if (m) m.style.transform = `scaleX(${v})`; };
 function run(only, search = false) { // only: ids of sums to fit and add to the fits already made; search: to choose the best of them
-  const P = S.points, nx = new Set(P.map(p => p[0])).size; if (fitting) { crew.forEach(w => w.terminate()); crew = hire(); fitting = false; } job++;
+  const P = S.points, nx = new Set(P.map(p => p[0])).size; clearTimeout(soon); if (fitting || ahead) renew(); job++; if (search) grow();
   if (!P.length || P.length < MIN || nx < 4) { S.state = P.length ? 'few' : 'empty'; S.res = null; return render(); }
   if (P.every(p => p[1] === P[0][1])) { S.state = 'flat'; S.res = null; return render(); }
   const mine = job, queue = only?.slice() ?? [...S.sums, ...ORDER], many = queue.length, raw = new Map(only ? S.raw : []); let left = many; fitting = true; S.done = 0;
   if (only) drawSum(true, search && many); else { S.found = null; S.state = 'busy'; S.res ? $('#result').classList.add('busy') : render(); }
   const next = w => { if (queue.length) w.postMessage({ job, id: queue.shift(), points: P }); };
-  const fail = () => { if (mine === job && fitting) { crew.forEach(w => w.terminate()); crew = hire(); fitting = false; S.want = null; if (only) { if (!search) S.sums = S.sums.filter(id => !only.includes(id)); S.tried = null; S.note = t().sum.fail; keep(); return drawSum(); } S.state = 'fail'; S.res = null; render(); } };
+  const fail = () => { if (mine === job && fitting) { renew(); S.want = null; if (only) { if (!search) S.sums = S.sums.filter(id => !only.includes(id)); S.tried = null; S.note = t().sum.fail; keep(); return drawSum(); } S.state = 'fail'; S.res = null; render(); } };
   const got = (w, data) => {
     if (mine !== job || !fitting) return;
     if (data.error) return fail();
     raw.set(data.id, data.r); next(w);
-    if (--left) { S.done = 1 - left / many; const m = $('.meter i'); if (m) m.style.transform = `scaleX(${S.done})`; return; }
+    if (--left) return progress(1 - left / many);
     fitting = false;
     S.raw = raw; S.fitted = P; if (search) return bestSums(); order(); S.state = S.res.ranked.length ? 'ok' : 'fail';
-    if (S.want && get(S.want)) open(S.want); S.want = null; only ? refresh(true) : render(true);
+    if (S.want && get(S.want)) open(S.want); S.want = null; only ? refresh(true) : render(true); later();
   };
   for (const w of crew) { w.onerror = fail; w.onmessage = e => got(w, e.data); next(w); }
 }
@@ -92,6 +114,7 @@ function addSum() {
   const id = chosen(), had = !BY_ID[id].sum || S.sums.includes(id); S.tried = id; S.note = '';
   if (had && !fitting && S.fitted === S.points) { if (get(id)) open(id); return refresh(true); }
   if (!had && S.raw?.has(id) && !fitting && S.fitted === S.points) { S.sums.push(id); keep(); order(); if (get(id)) open(id); return refresh(true); } // already fitted in a search
+  if (!had && ahead && S.fitted === S.points && tests().includes(id)) { const q = ahead.queue, i = q.indexOf(id); if (i > 0) q.unshift(...q.splice(i, 1)); ahead.want = id; S.want = null; return drawSum(true); } // next in line
   if (!had) S.sums.push(id); S.want = id; keep(); if (S.fitted === S.points && !fitting) return run([id]);
   clearTimeout(timer); run();
 }
@@ -99,6 +122,7 @@ function addSum() {
 const tests = () => [...MODELS.filter(m => PHASES(m) > 1), ...SUMS].filter(m => needs(m.id) <= S.points.length && !(m.minX !== undefined && S.points.some(p => p[0] < m.minX))).map(m => m.id);
 function searchSums() {
   S.note = ''; if (S.fitted !== S.points || fitting) return; // the data have just changed and are being fitted
+  if (ahead) { ahead.want = true; drawSum(true, ahead.many); return progress(1 - ahead.left / ahead.many); }
   const left = tests().filter(id => !S.raw.has(id)); left.length ? run(left, true) : bestSums();
 }
 function bestSums() { // the sums of the workbook take part too: they are in the list already
