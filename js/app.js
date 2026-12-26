@@ -119,7 +119,7 @@ function verdict() { // did it improve the result? By the AICc, which discounts 
 }
 function sumBox() {
   const T = t().sum, choose = i => `<label class="field"><span>${FORCE[S.lang].nth[i]}</span><select data-pair="${i}">${i === 2 ? `<option value="">${T.none}</option>` : ''}${Object.keys(CURVES).map(k => `<option value="${k}"${S.pair[i] === k ? ' selected' : ''}>${CURVE[k].n[li()]}</option>`).join('')}</select></label>`;
-  return `<h2>${T.h}</h2><p class="hint">${T.d}</p><div class="trio">${choose(0)}${choose(1)}${choose(2)}</div><button type="button" class="btn" id="sum-go">${T.go}</button> <button type="button" class="btn ghost" id="sum-all">${T.all}</button><p class="hint">${T.alld}</p><p id="sum-say" role="status"></p><button type="button" class="link" id="sum-drop">${T.drop}</button>`;
+  return `<h2>${T.h}</h2><div class="best"><p class="hint">${T.alld}</p><button type="button" class="btn" id="sum-all">${T.all}</button></div><div class="own"><p class="hint">${T.d}</p><div class="trio">${choose(0)}${choose(1)}${choose(2)}</div><button type="button" class="btn ghost" id="sum-go">${T.go}</button></div><p id="sum-say" role="status"></p><button type="button" class="link" id="sum-drop">${T.drop}</button>`;
 }
 function drawSum(busy = false, many = 0) { // what changes in the box: the boxes and the button stay, and so does the focus
   const T = t().sum, k = needs(chosen()), n = S.points.length, short = n < k;
@@ -216,7 +216,7 @@ function hover(s, m, r) {
     tip.innerHTML = `${esc(axis('x'))}: <b>${fmt(p[0])}</b><br>${t().obs}: <b>${fmt(p[1])}</b><br>${t().pred}: <b>${fmt(r.pred[best])}</b>`; place(tip, x * k, y * k, b);
   };
 }
-const TOP = 3; // the list opens with the best ones, so that the box of the sums is in sight; the others stay in the page for the printed report
+const TOP = 3; // the list opens with the best ones; the others stay in the page for the printed report
 function rankTable() {
   const T = t(), full = S.cmp.length >= CMP.length, n = S.res.ranked.length, extra = n > TOP, away = extra && !S.more;
   return `<div class="rank-head"><h2>${T.models}</h2><p>${T.order}. ${T.cmphelp}</p></div><div class="scroll"><table class="t rank"><thead><tr><th scope="col"><span class="sr">#</span></th><th scope="col" class="l">${T.model}</th><th scope="col" class="opt2">${T.r2a}</th><th scope="col" class="opt">${T.aicc}</th><th scope="col">${T.delta}</th><th scope="col">${T.cmp}</th></tr></thead><tbody>${S.res.ranked.map(r => {
@@ -243,7 +243,7 @@ function render(first) {
   const el = $('#result'), T = t(); el.classList.remove('busy'); $('#gen').disabled = !(source ?? S).res; $('#dl').disabled = S.state !== 'ok' && !(S.state === 'busy' && S.res);
   const say = (h, p) => { el.innerHTML = `<div class="blank"><h1>${h}</h1><p>${p}</p></div>`; };
   if (S.res && S.state !== 'fail') {
-    el.innerHTML = `<div class="head">${headline()}</div><div class="top"><figure><p class="lead2"></p><div class="zoom" hidden></div><div class="plot"></div><ul class="legend"></ul><fieldset class="pts" hidden></fieldset><div class="range"></div></figure><div class="ranking"><div class="list">${rankTable()}</div><section class="sum" aria-label="${T.sum.h}">${sumBox()}</section></div><section class="detail">${detail()}</section></div>`; drawSum(); drawRange(); drawChart(first); drawDetail();
+    el.innerHTML = `<div class="head">${headline()}</div><div class="top"><figure><p class="lead2"></p><div class="zoom" hidden></div><div class="plot"></div><ul class="legend"></ul><fieldset class="pts" hidden></fieldset><div class="range"></div></figure><div class="ranking"><section class="sum" aria-label="${T.sum.h}">${sumBox()}</section><div class="list">${rankTable()}</div></div><section class="detail">${detail()}</section></div>`; drawSum(); drawRange(); drawChart(first); drawDetail();
   } else if (S.state === 'busy') el.innerHTML = `<div aria-busy="true"><h1>${T.working}</h1><div class="meter"><i style="transform:scaleX(0)"></i></div><div class="top skel"><i style="height:420px"></i><i style="height:420px"></i></div></div>`;
   else if (S.state === 'few') say(T.few, T.fewd(S.points.length)); else if (S.state === 'flat') say(T.flat, T.flatd); else if (S.state === 'fail') say(T.fail, T.faild); else say(T.empty, T.emptyd);
 }
