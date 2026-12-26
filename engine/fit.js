@@ -1,4 +1,4 @@
-import { MODELS, BY_ID } from './models.js';
+import { MODELS, BY_ID, PHASES } from './models.js';
 import { tTwoTail, tCrit, chi2Crit } from './stats.js';
 const BAD = 1e300;
 
@@ -202,12 +202,12 @@ export function rank(results) {
   for (const r of out) r.twins = out.filter(q => q !== r && q.place === r.place).map(q => q.id);
   return { ranked: out, rest: results.filter(r => r.reason || r.aicc === null) };
 }
-// The sums worth showing, out of all those tried. Fits with a warning (other than few points) are left out: among so many, some
-// look good by chance or through curves that make no sense. The first is the best one or, within 2 units of AICc of it, the best
-// with fewer curves. The best sum of two is always among them, so that a sum of three is judged against it.
+// The best sum of two curves, the best of three and the one to suggest, out of all those tried. Fits with a warning (other than few
+// points) are left out: among so many, some look good by chance or through curves that make no sense. The sum of three is suggested
+// only when it is at least 2 units of AICc better: below that the simpler one wins. show: up to three for the list, those first.
 export function choose(results) {
-  const good = results.filter(r => !r.reason && r.aicc !== null && r.flags.every(f => f === 'thin')).sort((a, b) => a.aicc - b.aicc), two = good.find(r => BY_ID[r.id].sum.length === 2); if (!good.length) return [];
-  const first = two && two.aicc - good[0].aicc < 2 ? two : good[0], out = [...new Set([first, ...(two ? [two] : []), ...good])].slice(0, 3); return out.map(r => r.id);
+  const good = results.filter(r => !r.reason && r.aicc !== null && r.flags.every(f => f === 'thin')).sort((a, b) => a.aicc - b.aicc), best = k => good.find(r => PHASES(BY_ID[r.id]) === k), two = best(2), three = best(3);
+  const first = two && three ? (two.aicc - three.aicc < 2 ? two : three) : two ?? three; return { first: first?.id, two: two?.id, three: three?.id, show: [...new Set([two, three, ...good])].filter(Boolean).slice(0, 3).map(r => r.id) };
 }
 export const fitAll = (data, done) => MODELS.map((m, i) => { const r = fit(m, data); done?.(i + 1, MODELS.length); return r; });
 export { MODELS, BY_ID };
