@@ -12,7 +12,7 @@ import { number as parse, rewrite, pasted, cells } from './parse.js';
 const $ = s => document.querySelector(s), MAX = 1000, MIN = 7, KEY = 'ppfm-data';
 const CMP = [{ color: '#15202b', dash: '9 6' }, { color: '#6d7a87', dash: '2 6' }];
 const S = { lang: 'pt', rows: [], x: '', y: '', sel: null, cmp: [], res: null, points: [], state: 'empty', done: 0, bad: 0, over: false, view: 'forces', q: 'force', mass: 'm', lo: null, hi: null, cut: null, zoom: null, pts: {}, more: false, gen: null,
-  sums: [], pair: ['go', 'lo', ''], tried: null, want: null, raw: null, fitted: null, note: '', found: null }; // sums of curves: those in the list, the curves in the boxes (the 3rd may be empty), the last one tried, the one to open when ready; every fit and the points they are from; the search for the best sum (the one it suggests, the best of two, the best of three and how many of each were tried)
+  sums: [], pair: ['go', '', ''], tried: null, want: null, raw: null, fitted: null, note: '', found: null }; // sums of curves: those in the list, the curves in the boxes (the 2nd and the 3rd may be empty), the last one tried, the one to open when ready; every fit and the points they are from; the search for the best sum (the one it suggests, the best of two, the best of three and how many of each were tried)
 const t = () => UI[S.lang], li = () => LANGS.indexOf(S.lang), name = id => TEXT[id].n[li()];
 const axis = k => S[k].trim() || k, locale = () => ({ pt: 'pt-BR', en: 'en-US', es: 'es' })[S.lang];
 
@@ -107,10 +107,11 @@ function order() { // the list, with the sums chosen so far
   S.res = rank([...MODELS.map(m => m.id), ...S.sums].map(id => S.raw.get(id))); const has = id => S.res.ranked.some(r => r.id === id);
   if (!has(S.sel)) S.sel = S.res.ranked[0]?.id; S.cmp = S.cmp.filter(c => c !== S.sel && has(c));
 }
-const chosen = () => sumId(...S.pair.filter(Boolean)), phasesOf = id => PHASES(BY_ID[id]), simpler = id => S.res.ranked.find(r => phasesOf(r.id) < phasesOf(id)); // the best model with fewer phases, which the sum is to improve on
+const alone = () => S.pair.filter(Boolean).length < 2, chosen = () => sumId(...S.pair.filter(Boolean)), phasesOf = id => PHASES(BY_ID[id]), simpler = id => S.res.ranked.find(r => phasesOf(r.id) < phasesOf(id)); // the best model with fewer phases, which the sum is to improve on
 function open(id) { S.sel = id; S.zoom = null; S.pts = {}; S.cmp = []; } // the curve alone on the chart: comparing is up to the boxes of the list
 const needs = id => BY_ID[id].np + 3; // fewest points for the AICc
 function addSum() {
+  if (alone()) { S.note = t().sum.two; return drawSum(); } // one curve is not a sum
   const id = chosen(), had = !BY_ID[id].sum || S.sums.includes(id); S.tried = id; S.note = '';
   if (had && !fitting && S.fitted === S.points) { if (get(id)) open(id); return refresh(true); }
   if (!had && S.raw?.has(id) && !fitting && S.fitted === S.points) { S.sums.push(id); keep(); order(); if (get(id)) open(id); return refresh(true); } // already fitted in a search
@@ -142,11 +143,11 @@ function verdict() { // did it improve the result? By the AICc, which discounts 
   return [S.found?.id === id ? foundText() : '', one ? T[k](name(id), name(one.id), fixed(Math.abs(d), 1), T.base[phasesOf(one.id) - 1]) : '', r.place === 1 ? (k === 'yes' ? T.first : '') : k === 'no' && first.id === one?.id ? '' : T.place(r.place, name(first.id)), r.flags.length ? T.warn : '', S.found?.id === id && k === 'yes' && d < 10 ? T.chance : ''].filter(Boolean).join(' ');
 }
 function sumBox() {
-  const T = t().sum, choose = i => `<label class="field"><span>${FORCE[S.lang].nth[i]}</span><select data-pair="${i}">${i === 2 ? `<option value="">${T.none}</option>` : ''}${Object.keys(CURVES).map(k => `<option value="${k}"${S.pair[i] === k ? ' selected' : ''}>${CURVE[k].n[li()]}</option>`).join('')}</select></label>`;
+  const T = t().sum, choose = i => `<label class="field"><span>${FORCE[S.lang].nth[i]}</span><select data-pair="${i}">${i ? `<option value="">${T.none}</option>` : ''}${Object.keys(CURVES).map(k => `<option value="${k}"${S.pair[i] === k ? ' selected' : ''}>${CURVE[k].n[li()]}</option>`).join('')}</select></label>`;
   return `<h2>${T.h}</h2><div class="best"><p class="hint">${T.alld}</p><button type="button" class="btn" id="sum-all">${T.all}</button></div><div class="own"><p class="hint">${T.d}</p><div class="trio">${choose(0)}${choose(1)}${choose(2)}</div><button type="button" class="btn ghost" id="sum-go">${T.go}</button></div><p id="sum-say" role="status"></p><button type="button" class="link" id="sum-drop">${T.drop}</button>`;
 }
 function drawSum(busy = false, many = 0) { // what changes in the box: the boxes and the button stay, and so does the focus
-  const T = t().sum, k = needs(chosen()), n = S.points.length, short = n < k;
+  const T = t().sum, k = needs(alone() ? 'dl' : chosen()), n = S.points.length, short = n < k;
   $('#sum-go').disabled = short; $('#sum-go').setAttribute('aria-busy', busy); $('#sum-all').disabled = n < needs('dl'); $('#sum-all').setAttribute('aria-busy', busy); $('#sum-say').innerHTML = busy ? (many ? `${T.testing}<span class="meter"><i style="transform:scaleX(0)"></i></span>` : T.busy) : short ? T.need(k, n) : verdict(); $('#sum-drop').hidden = !S.sums.length || busy;
 }
 function refresh(first) { // the parts of the result that a new list changes, without moving the page
