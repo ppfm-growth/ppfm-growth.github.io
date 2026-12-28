@@ -12,7 +12,7 @@ const START = new Set(['wb', 'ri', 'gl', 'g5', 'r5']); // tables that start at t
 // Area under f from a to b: Gauss-Legendre with 3 points, exact up to the 5th degree.
 const gauss = (f, a, b) => { const c = (a + b) / 2, d = (b - a) / 2, z = d * Math.sqrt(.6); return d * (5 * f(c - z) + 8 * f(c) + 5 * f(c + z)) / 9; };
 // The same where the velocity has no limit at a: there f follows a power of x - a, and the area is infinite if the power is -1 or less.
-const opening = (f, a, b) => { const d = (b - a) * 1e-6, k = Math.log2(f(a + 2 * d) / f(a + d)); if (!(k > -.999)) return Infinity; let s = f(a + d) * d / (k + 1); for (let l = d; l < b - a;) { const n = Math.min(l * 2, b - a); s += gauss(f, a + l, a + n); l = n; } return s; };
+const opening = (f, a, b) => { const d = (b - a) * 1e-6, k = Math.log2(f(a + 2 * d) / f(a + d)); if (!(k > -.999)) return f(a + d) * Infinity; let s = f(a + d) * d / (k + 1); for (let l = d; l < b - a;) { const n = Math.min(l * 2, b - a); s += gauss(f, a + l, a + n); l = n; } return s; };
 
 export function forces(m, p, lo, hi) {
   const h = (hi - lo) / N, from = START.has(m.id) ? 0 : 1, sets = m.phases(p), multi = sets.length > 1;
@@ -20,7 +20,7 @@ export function forces(m, p, lo, hi) {
   if (!G.every((q, i) => Number.isFinite(q.y) && (i === 0 || Number.isFinite(q.v + q.a)))) return null;
   if (!Number.isFinite(G[0].v + G[0].a)) G[0].v = G[0].a = null;
   let sum = 0;
-  const sign = v => multi && v < 0 ? -1 : 1; // falling stretches of a multiphase curve count apart
+  const sign = v => v < 0 ? -1 : 1; // the energy is negative where the curve falls, in every model (the one-phase sheets of the workbook leave it positive)
   G.forEach((q, i) => {
     q.dy = i ? q.y - G[i - 1].y : null; q.g = i ? q.y * q.a - G[i - 1].y * q.a : null; q.dec = q.v ? -q.a / q.v ** 2 : null;
     q.ke = q.v === null ? 0 : q.y * q.v ** 2 / 2 * sign(q.v); q.sum = sum += q.ke;
@@ -34,7 +34,7 @@ export function forces(m, p, lo, hi) {
   });
   const top = (k, a = 0, b = N, s = 1) => { let j = -1; for (let i = a; i <= b; i++) if (G[i][k] !== null && Number.isFinite(G[i][k]) && (j < 0 || s * G[i][k] > s * G[j][k])) j = i; return j; };
   const upTo = x => Math.max(0, Math.min(N, Math.floor((x - G[0].x) / h + 1e-9))); // last grid point not beyond x
-  const ke = G[top('ke')], fast = G[top('v')];
+  const ke = G[up > 0 ? top('ke') : top('ke', 0, N, -1)], fast = G[top('v')];
   const r = { G, h, lo, hi, multi, ke, fast, up, down, action: up + down, sum, mean: m.id === 'ri' ? p[0] * p[2] / (2 * (p[1] + 1)) : G.reduce((t, q) => t + (q.v ?? 0), 0) / (N + 1), asymptote: sets.at(-1).level, sets: null };
   if (!multi) {
     const i = top('v'); if (i <= 1 || i >= N - 1 || !(G[i - 1].a > 0 && G[i + 1].a < 0)) return r; // fastest at an end or falling: no inflection to analyse
