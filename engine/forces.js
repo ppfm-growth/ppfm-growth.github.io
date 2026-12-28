@@ -40,7 +40,7 @@ export function forces(m, p, lo, hi) {
   if (!multi) {
     const i = top('v'); if (i <= 1 || i >= N - 1 || !(G[i - 1].a > 0 && G[i + 1].a < 0)) return r; // fastest at an end or falling: no inflection to analyse
     if (sets[0].centre === null || m.id === 'gl' || m.id === 'r5') sets[0].centre = G[i].x; // these sheets take the row of the highest velocity
-  } else if (sets[0].rise < 0) return r;
+  } else if (sets[0].rise < 0 && !sets[0].from) return r; // falling below zero; a first phase that falls from a height of its own is analysed
   // third difference centred at i (the workbook uses the force at i ... i + 3, one and a half steps ahead)
   const third = (a, b) => { let j = -1, w = -Infinity; for (let i = Math.max(a, 3); i <= Math.min(b, N - 2); i++) { const d = G[i + 2].g - 2 * G[i + 1].g + 2 * G[i - 1].g - G[i - 2].g; if (d > w) { w = d; j = i; } } return j; };
   const pt = (i, edge = false) => ({ i, x: G[i].x, y: G[i].y, v: G[i].v, a: G[i].a, g: G[i].g, edge });

@@ -9,6 +9,8 @@
 //   slots         of a sum: for each curve, its share of theta (from, np), which of those is the inflection (mid) and fill(X, v, t),
 //                 which writes its column of phi at every X into v; false when one is not finite
 //   signs         variants of the curve (rising or falling) searched separately
+//   dip           the same curve with a first phase that falls (negative rate), for data that start by falling and then grow, such as
+//                 a tumour after treatment. Searched only when context() finds such a fall: any other data give what they always gave
 const { exp, log, log1p, max, abs } = Math, pow = Math.pow;
 export const lin = (a, b, n) => Array.from({ length: n }, (_, i) => a + (b - a) * i / (n - 1));
 const lg = (a, b, n) => lin(log(a), log(b), n);
@@ -38,6 +40,8 @@ const bendAll = (X, v, b, c, d) => {
 };
 const sum = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const single = (centre, level) => p => [{ centre: centre(p), level: level(p), rise: 1 }];
+// With a negative rate the first curve goes from a, its height before x, down to zero: `from` is that height.
+const turned = (rate, a, A, L) => rate < 0 ? step([[L[0][0], 0], [L[1][0], A - a]]).map((s, i) => i ? s : { ...s, rise: a > 0 ? -1 : 1, from: a }) : step(L);
 const step = (list) => list.map(([centre, level], i) => ({ centre, level, rise: level >= (i ? list[i - 1][1] : 0) ? 1 : -1 }));
 
 const LIST = [
@@ -83,7 +87,7 @@ const LIST = [
     out: ([r, d, f], [b, a], s) => [a, b, s * exp(r), d, exp(f)] },
   { id: 'dr', sheet: 'Double Richards DR', np: 8,
     j: (x, [a, b, c, d, A, B, C, D]) => sum(richards(x, a, b, c, d), richards(x, A - a, B, C, D)),
-    phases: ([a, , , d, A, , , D]) => step([[d, a], [D, A]]),
+    phases: ([a, , c, d, A, , , D]) => turned(c, a, A, [[d, a], [D, A]]),
     vars: c => { const b = [lg(1.05, 5, 3), log(.05), log(30)], k = rateIn(c, 5), d = placeIn(c, 8); return [b, k, d, b, k, d]; },
     ok: t => t[2] < t[5],
     slots: [0, 3].map(o => ({ from: o, np: 3, mid: 2, fill: (X, v, t) => bendAll(X, v, exp(t[o]), exp(t[o + 1]), t[o + 2]) })),
@@ -91,7 +95,7 @@ const LIST = [
     out: ([b, r, d, B, R, D], [a, A]) => [a, exp(b), exp(r), d, a + A, exp(B), exp(R), D] },
   { id: 'dl', sheet: 'Double Logistic DL', np: 6,
     j: (x, [a, b, k, A, B, K]) => sum(logistic(x, a, k, b), logistic(x, A - a, K, B)),
-    phases: ([a, b, , A, B]) => step([[b, a], [B, A]]),
+    phases: ([a, b, k, A, B]) => turned(k, a, A, [[b, a], [B, A]]),
     vars: c => { const k = rateIn(c, 6), b = placeIn(c, 10); return [b, k, b, k]; },
     ok: t => t[0] < t[2],
     slots: [0, 2].map(o => ({ from: o, np: 2, mid: 0, fill: (X, v, t) => riseAll(X, v, exp(t[o + 1]), t[o]) })),
@@ -107,6 +111,17 @@ const LIST = [
     phi: ([b, r, B, R, D, Q]) => { const y = rise(exp(r), b), z = rise(exp(R), B), w = rise(exp(Q), D); return x => [y(x), z(x), w(x)]; },
     out: ([b, r, B, R, D, Q], [a, A, Z]) => [a, b, exp(r), a + A, B, exp(R), Z + 2 * a + A, D, exp(Q)] },
 ];
+// The falling variants: the first phase is searched within the fall (c.dip), with a spacing between points of its own.
+Object.assign(LIST.find(m => m.id === 'dr'), { dip: {
+  vars: c => { const b = [lg(1.05, 5, 3), log(.05), log(30)]; return [b, rateIn(c.dip, 5), placeIn(c.dip, 6), b, rateIn(c, 5), placeIn(c, 8)]; },
+  slots: [0, 3].map(o => ({ from: o, np: 3, mid: 2, fill: (X, v, t) => bendAll(X, v, exp(t[o]), o ? exp(t[o + 1]) : -exp(t[o + 1]), t[o + 2]) })),
+  phi: ([b, r, d, B, R, D]) => { const y = bend(exp(b), -exp(r), d), z = bend(exp(B), exp(R), D); return x => [y(x), z(x)]; },
+  out: ([b, r, d, B, R, D], [a, A]) => [a, exp(b), -exp(r), d, a + A, exp(B), exp(R), D] } });
+Object.assign(LIST.find(m => m.id === 'dl'), { dip: {
+  vars: c => [placeIn(c.dip, 6), rateIn(c.dip, 6), placeIn(c, 10), rateIn(c, 6)],
+  slots: [0, 2].map(o => ({ from: o, np: 2, mid: 0, fill: (X, v, t) => riseAll(X, v, o ? exp(t[o + 1]) : -exp(t[o + 1]), t[o]) })),
+  phi: ([b, r, B, R]) => { const y = rise(-exp(r), b), z = rise(exp(R), B); return x => [y(x), z(x)]; },
+  out: ([b, r, B, R], [a, A]) => [a, b, -exp(r), a + A, B, exp(R)] } });
 const whole = m => ({ ...m, f: (x, p) => m.j(x, p)[0] });
 export const MODELS = LIST.map(whole);
 

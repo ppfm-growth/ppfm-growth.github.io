@@ -157,7 +157,14 @@ export function marquardt(solve, t0, step, iters = 80) {
 export function context(data) {
   const xs = [...new Set(data.map(d => d[0]))].sort((a, b) => a - b), lo = xs[0], hi = xs.at(-1);
   const gaps = xs.slice(1).map((v, i) => v - xs[i]).sort((a, b) => a - b);
-  return { lo, hi, L: hi - lo, mid: (lo + hi) / 2, gap: gaps[gaps.length >> 1], nx: xs.length };
+  return { lo, hi, L: hi - lo, mid: (lo + hi) / 2, gap: gaps[gaps.length >> 1], nx: xs.length, dip: dip(data, xs) };
+}
+// The stretch where the data fall before they grow, or null. Both the fall and the recovery must be at least 10% of the range of y, over
+// 3 points or more: less than that is what a lag phase shows by chance.
+function dip(data, xs) {
+  const y = xs.map(x => { const v = data.filter(d => d[0] === x).map(d => d[1]); return v.reduce((a, b) => a + b, 0) / v.length; }), low = Math.min(...y), k = y.indexOf(low), some = .1 * (Math.max(...y) - low);
+  if (!(some > 0) || k < 2 || y[0] - low < some || Math.max(...y.slice(k)) - low < some || Math.max(...y.slice(0, k)) - y[0] > some) return null;
+  const gaps = xs.slice(1, k + 1).map((v, i) => v - xs[i]).sort((a, b) => a - b); return { lo: xs[0], hi: xs[k], L: xs[k] - xs[0], gap: gaps[gaps.length >> 1] };
 }
 
 // Statistics of a curve with given parameters; also used in the tests with the parameters Excel found.
@@ -257,7 +264,7 @@ export function fit(m, data) {
   const y = data.map(d => d[1]), stride = Math.max(1, Math.floor(n / 150));
   const small = data.filter((_, i) => i % stride === 0 || i === n - 1), ySmall = small.map(d => d[1]), x = data.map(d => d[0]), xSmall = small.map(d => d[0]);
   let best = null;
-  for (const s of m.signs ?? [1]) {
+  const book = m; for (const [m, s] of [...(book.signs ?? [1]).map(s => [book, s]), ...(book.dip && c.dip ? [[{ ...book, ...book.dip }, 1]] : [])]) {
     const V = m.vars(c, s);
     const sumOf = m.slots && new Map([xSmall, x].map((X, i) => [X, together(m.slots, X, i ? y : ySmall)]));
     const solve = (t, X, Y) => {
@@ -274,11 +281,11 @@ export function fit(m, data) {
       const a = marquardt(all, t0, step), b = nelderMead(t => solve(t, x, y) ?? BAD, a[1], step.map(v => v / 20), 500);
       if (!(b[0] < BAD) || (best && b[0] >= best.sse && !best.void)) continue;
       const beta = qr(x.map(m.phi(b[1], s, c)), y).beta, z = !!m.sum && opposed(beta, y);
-      if (!best || (z === best.void ? b[0] < best.sse : best.void)) best = { sse: b[0], t: b[1], s, V, beta, void: z };
+      if (!best || (z === best.void ? b[0] < best.sse : best.void)) best = { sse: b[0], t: b[1], s, V, beta, void: z, out: m.out };
     }
   }
   if (!best) return { id: m.id, reason: 'fail' };
-  const p = m.out(best.t, best.beta, best.s, c);
+  const p = best.out(best.t, best.beta, best.s, c);
   if (!p.every(Number.isFinite)) return { id: m.id, reason: 'fail' };
   const r = { id: m.id, ...statistics(m, p, data), flags: [] };
   if (!Number.isFinite(r.sse) || r.sse > best.sse * 1.001 + 1e-9 * r.sst) return { id: m.id, reason: 'fail' };

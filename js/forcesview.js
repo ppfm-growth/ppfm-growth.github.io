@@ -23,17 +23,18 @@ const title = c => c.q === 'dec' ? c.T.q.dec : c.T.named[c.q]?.[c.mass] ?? `${c.
 export const lead = c => { // the sentence above the chart
   const { r, T, fmt, pct } = c, X = esc(c.X); if (!r) return T.bad; if (!r.sets) return T.none;
   const s = r.sets, l = r.stretches.filter(q => q.kind === 'linear'), all = r.G.at(-1).y - r.G[0].y;
-  return s.length === 1 && !r.multi ? `${T.one(fmt(s[0].Fi.x), fmt(s[0].Fi.y), fmt(s[0].Fi.v), X, esc(c.Y))} ${T.linear(fmt(l[0].a.x), fmt(l[0].b.x), pct(l[0].dy / all), X)}` : T.many(s.length, s.map(q => fmt(q.Fi.x)), X) + (r.partial ? ' ' + T.partial : '');
+  return s.length === 1 && !r.multi ? `${T.one(fmt(s[0].Fi.x), fmt(s[0].Fi.y), fmt(s[0].Fi.v), X, esc(c.Y))} ${T.linear(fmt(l[0].a.x), fmt(l[0].b.x), pct(l[0].dy / all), X)}` : (falls(r) ? T.falls(s.map(q => [q.rise < 0, fmt(q.Fi.x)]), X) : T.many(s.length, s.map(q => fmt(q.Fi.x)), X)) + (r.partial ? ' ' + T.partial : '');
 };
 function points(c) {
   const { r, T, fmt, pct } = c, rows = []; let k = -1;
   for (const q of r.points) { if (r.multi && q.k !== k) { k = q.k; rows.push([T.nth[k]]); } rows.push([`${glyph(q.id, q.k)}<b>${q.id}</b> ${T[bare(q.id)]}${star(q)}`, fmt(q.x), fmt(q.y), bare(q.id) === 'Fi' && !r.multi ? '0' : fmt(q.g)]); }
-  return part(T.h.points, `<p class="small">${T.pointsd(esc(c.X), fmt(r.h))}</p>${table([T.point, esc(c.X), esc(c.Y), T.force], rows)}${r.points.some(q => q.edge) ? `<p class="small">${T.edge}</p>` : ''}<p class="small">${T.asym(fmt(r.asymptote), fmt(r.F4.y), pct(r.F4.y / r.asymptote))}</p>`);
+  return part(T.h.points, `<p class="small">${T.pointsd(esc(c.X), fmt(r.h))}</p>${table([T.point, esc(c.X), esc(c.Y), T.force], rows)}${r.points.some(q => q.edge) ? `<p class="small">${T.edge}</p>` : ''}<p class="small">${r.sets.at(-1).rise < 0 ? T.settle(fmt(r.asymptote), fmt(r.F4.y)) : T.asym(fmt(r.asymptote), fmt(r.F4.y), pct(r.F4.y / r.asymptote))}</p>`);
 }
-const stageName = (c, q) => c.T.kind[q.kind] + (c.r.multi ? `, ${c.T.nth[q.k]}` : '');
+const falls = r => r.sets.some(s => s.rise < 0); // shares of the increase mean nothing when part of the curve falls
+const stageName = (c, q) => (c.r.sets[q.k].rise < 0 && c.T.fall[q.kind] || c.T.kind[q.kind]) + (c.r.multi ? `, ${c.T.nth[q.k]}` : '');
 function stages(c) {
   const { r, T, fmt, pct } = c, all = r.G.at(-1).y - r.G[0].y;
-  return part(T.h.stages, table([T.stage, T.span(esc(c.X)), T.dx, T.gain(esc(c.Y)), T.part], r.stretches.map(q => [`<i class="sw ${q.kind}"></i>${stageName(c, q)}`, `${fmt(q.a.x)} ${T.to} ${fmt(q.b.x)}`, fmt(q.dx), fmt(q.dy), pct(q.dy / all)])));
+  return part(T.h.stages, table([T.stage, T.span(esc(c.X)), T.dx, ...(falls(r) ? [T.change(esc(c.Y))] : [T.gain(esc(c.Y)), T.part])], r.stretches.map(q => [`<i class="sw ${q.kind}"></i>${stageName(c, q)}`, `${fmt(q.a.x)} ${T.to} ${fmt(q.b.x)}`, fmt(q.dx), fmt(q.dy), ...(falls(r) ? [] : [pct(q.dy / all)])])));
 }
 function gains(c) {
   const { r, T, fmt, pct } = c, g = r.gain, name = q => q.id === 'start' ? T.start : q.id === 'a' ? T.asymptote : `${glyph(q.id, 0)}<b>${q.id}</b> ${T[q.id]}`;
@@ -85,7 +86,7 @@ export function forceRows(c) { // for the CSV: everything on the page, then the 
   const { r, T, X, Y } = c, out = [[c.name], []], mk = q => q.edge ? '*' : null;
   if (r.sets) {
     out.push([T.h.points, '', X, Y, T.force], ...r.points.map(q => [q.id, T[bare(q.id)], q.x, q.y, q.g, mk(q)]), [T.asymptote, '', '', r.asymptote], []);
-    const sum = r.G.at(-1).y - r.G[0].y; out.push([T.h.stages, T.from, T.till, T.dx, T.gain(Y), T.part], ...r.stretches.map(q => [stageName(c, q), q.a.x, q.b.x, q.dx, q.dy, q.dy / sum * 100]), []);
+    const sum = r.G.at(-1).y - r.G[0].y; out.push([T.h.stages, T.from, T.till, T.dx, ...(falls(r) ? [T.change(Y)] : [T.gain(Y), T.part])], ...r.stretches.map(q => [stageName(c, q), q.a.x, q.b.x, q.dx, q.dy, ...(falls(r) ? [] : [q.dy / sum * 100])]), []);
     if (!r.multi) out.push([T.h.gain, Y, T.v, T.since, T.part], ...r.gain.map((q, i) => [q.id === 'start' ? T.start : q.id === 'a' ? T.asymptote : q.id, q.y, q.v, i ? q.gain : null, i ? q.part * 100 : null]), []);
     out.push([T.h.va, '', X, Y, T.v, T.a], ...r.sets.flatMap((s, k) => [['P1' + pr(k), T.P1, s.P1], ['Pi' + pr(k), T.Pi, s.Fi], ['P2' + pr(k), T.P2, s.P2]].map(([a, b, q]) => [a, b, q.x, q.y, q.v, q.a])), []);
   }
