@@ -3,6 +3,8 @@ const r1 = v => Math.round(v * 10) / 10;
 // The colours of the author's charts: red curve, green force, one colour for each point; a shape for each growth phase.
 export const RED = '#c00000', GREEN = '#00813a', BLUE = '#0064ad';
 export const POINT = { F0: '#ed7d31', F1: '#0070c0', Fi: '#7030a0', F2: '#ffc000', F3: '#00b050', F4: '#7f7f7f' };
+// Several treatments: a colour each and, from the sixth on, a dash too. Checked for colour blindness.
+export const SERIES = Array.from({ length: 10 }, (_, i) => ({ color: ['#0064ad', '#d9730d', '#7030a0', '#1a9850', '#c2185b'][i % 5], dash: i < 5 ? '' : '9 5' }));
 export const KINDS = ['lag', 'exp', 'linear', 'decay', 'sat'];
 export const PART = ['#d98200', '#1c86d1', '#6a2c9c']; // the curves of a combination, told apart by the usual kinds of colour blindness too
 const BAND = { lag: '#ececec', exp: '#d6e8f7', linear: '#e7dcf1', decay: '#fdeebf', sat: '#d3efdd' };
@@ -140,4 +142,27 @@ export function lineChart(o) {
   const area = o.fill === undefined ? '' : (() => { const P = o.main.filter(p => p[1] !== null && p[0] <= o.fill + 1e-9 * (o.hi - o.lo)); const L = P.map(p => r1(s.sx(p[0]))); return P.length > 1 ? `<path class="c-over" d="M${L[0]} ${m.t}${P.map((p, i) => `L${L[i]} ${r1(s.sy(Math.max(0, p[1])))}`).join('')}V${m.t}Z"/><path class="c-area" d="M${r1(s.sx(P[0][0]))} ${z}${P.map(p => `L${r1(s.sx(p[0]))} ${r1(s.sy(p[1]))}`).join('')}V${z}Z"/><line class="c-cut" x1="${r1(s.sx(P.at(-1)[0]))}" x2="${r1(s.sx(P.at(-1)[0]))}" y1="${m.t}" y2="${H - m.b}"/>` : ''; })();
   return { s, m, svg: `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label)}"><defs><clipPath id="clip-${o.id}"><rect x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}"/></clipPath></defs>${axes(s, W, H, m, { ...o, ny: 4 })}<line class="c-axis" x1="${m.l}" x2="${W - m.r}" y1="${z}" y2="${z}"/>${o.refs.map(q => { const x = r1(s.sx(q.x)); return `<line class="c-ref" x1="${x}" x2="${x}" y1="${m.t}" y2="${H - m.b}"/><text class="c-text" text-anchor="middle" x="${x}" y="${m.t - 7}">${esc(q.label)}</text>`; }).join('')}
     <g clip-path="url(#clip-${o.id})" fill="none" stroke-linecap="round" stroke-linejoin="round">${area}${o.cmp.map(c => `<path d="${line(c.P, s)}" stroke="${c.color}" stroke-width="2.25" stroke-dasharray="${c.dash}"/>`).join('')}<path d="${line(o.main, s)}" stroke="${o.color}" stroke-width="2.75"/></g>${o.dot ? `<circle cx="${r1(s.sx(o.dot[0]))}" cy="${r1(s.sy(o.dot[1]))}" r="5" fill="#fff" stroke="${o.color}" stroke-width="2.5"/>` : ''}<g class="cross"></g><rect class="c-hit" x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}"/></svg>` };
+}
+
+// Kinetic energy of several treatments, with the area under each curve, which is its action. o: list [{ name, color, dash, P [[x, y]], dot [x, y] }],
+// lo, hi, xName, yName, num, label, W, H. Presentation attributes only, for the page and for the downloaded figure (paper = true).
+export function actionsChart(o, paper = false) {
+  const { W, H, list } = o, F = `font-family="${paper ? 'Arial, Helvetica, sans-serif' : 'Libre Franklin, Segoe UI, sans-serif'}"`, fs = paper ? 16 : 13, ink = paper ? '#000' : '#15202b', soft = paper ? '#000' : '#465564';
+  const rows = paper ? wrap(list, W - 110, fs) : [], top = rows.length ? 10 + 28 * rows.length : 0, V = list.flatMap(q => q.P.map(p => p[1])).filter(v => v !== null && Number.isFinite(v)), [x0, x1] = range(o.lo, o.hi, .02), [y0, y1] = [Math.min(0, ...V) * 1.08, Math.max(0, ...V) * 1.12 || 1];
+  const m = { l: 0, r: 18, t: top + (paper ? 18 : 28), b: paper ? 62 : 48 }, X = ticks(x0, x1, Math.max(3, Math.round(W / 95))), Y = ticks(y0, y1, Math.max(3, Math.round((H - m.t - m.b) / 70)));
+  m.l = Math.max(paper ? 92 : 52, (paper ? 40 : 14) + Math.max(...Y.map(v => o.num(v).length)) * fs * .58);
+  const s = { x0, x1, y0, y1, sx: v => m.l + (v - x0) / (x1 - x0) * (W - m.l - m.r), sy: v => H - m.b - (v - y0) / (y1 - y0) * (H - m.t - m.b) }, z = r1(s.sy(0)), right = W - m.r, yC = H - m.b;
+  const T = (x, y, t, a = 'middle', more = '') => `<text ${F} font-size="${fs}" fill="${soft}" text-anchor="${a}" x="${r1(x)}" y="${r1(y)}" ${more}>${esc(t)}</text>`, kept = [];
+  const tags = list.length > 4 ? '' : [...list].sort((a, b) => b.dot[1] - a.dot[1]).map(q => { // the name beside the highest point, where it touches no other name and no curve
+    const x = s.sx(q.dot[0]), y = s.sy(q.dot[1]), w = q.name.length * fs * .6, free = b => b.l > m.l && b.l + w < W && !kept.some(k => b.l < k.l + k.w + 4 && k.l < b.l + w + 4 && Math.abs(b.t - k.t) < fs + 3) && list.every(k => { const v = k.P.filter(p => p[1] !== null && s.sx(p[0]) > b.l - 3 && s.sx(p[0]) < b.l + w + 3).map(p => s.sy(p[1])); return v.every(u => u > b.t + fs + 1) || v.every(u => u < b.t - 2); });
+    const at = [{ l: x - w / 2, t: y - fs - 9 }, { l: x - w - 12, t: y - fs - 6 }, { l: x + 12, t: y - fs - 6 }, { l: x - w / 2, t: y + 10 }].find(free); if (!at) return ''; kept.push({ ...at, w });
+    return `<text ${F} font-size="${fs}" font-weight="600" fill="${ink}" stroke="#fff" stroke-width="3.5" paint-order="stroke" stroke-linejoin="round" x="${r1(at.l)}" y="${r1(at.t + fs * .86)}">${esc(q.name)}</text>`;
+  }).join('');
+  const area = q => { const P = q.P.filter(p => p[1] !== null); return P.length > 1 ? `<path d="M${r1(s.sx(P[0][0]))} ${z}${P.map(p => `L${r1(s.sx(p[0]))} ${r1(s.sy(p[1]))}`).join('')}V${z}Z" fill="${q.color}" fill-opacity="${list.length > 4 ? .07 : .13}"/>` : ''; };
+  const leg = rows.map((L, i) => { let at = m.l; const y = 20 + 28 * i; return L.map(c => { const x = at; at += wide(c, fs); return `<path d="M${r1(x)} ${y}h32" stroke="${c.color}" stroke-width="2.6" stroke-dasharray="${c.dash}"/>${T(x + 40, y + 5.5, c.name, 'start')}`; }).join(''); }).join('');
+  return { s, m, svg: `<svg xmlns="http://www.w3.org/2000/svg" ${paper ? `width="${W}" height="${H}" ` : ''}viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label)}">${paper ? `<rect width="${W}" height="${H}" fill="#fff"/>` : ''}${leg}
+${Y.map(v => `${paper ? `<path d="M${r1(m.l)} ${r1(s.sy(v))}h-6" stroke="#000" stroke-width="1.2"/>` : `<path d="M${r1(m.l)} ${r1(s.sy(v))}H${right}" stroke="#e3e7eb"/>`}${T(m.l - 10, s.sy(v) + fs * .35, o.num(v), 'end')}`).join('')}${X.map(v => `<path d="M${r1(s.sx(v))} ${yC}v5" stroke="${ink}"/>${T(s.sx(v), yC + fs + 8, o.num(v))}`).join('')}
+${list.map(area).join('')}${list.map(q => `<path d="${line(q.P, s)}" fill="none" stroke="${q.color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="${q.dash}"/>`).join('')}
+<path d="M${r1(m.l)} ${z}H${right}M${r1(m.l)} ${yC}H${right}${paper ? `M${r1(m.l)} ${m.t}V${yC}` : ''}" stroke="${ink}" fill="none"/>${list.map(q => `<circle cx="${r1(s.sx(q.dot[0]))}" cy="${r1(s.sy(q.dot[1]))}" r="4.5" fill="${q.color}" stroke="#fff" stroke-width="2"/>`).join('')}${tags}
+${paper ? T(22, (m.t + yC) / 2, o.yName, 'middle', `transform="rotate(-90 22 ${r1((m.t + yC) / 2)})"`) + T((m.l + right) / 2, H - 12, o.xName) + (o.note ? T(right, 25.5, o.note, 'end') : '') : `<text class="c-name" x="0" y="14">${esc(o.yName)}</text><text class="c-name" text-anchor="end" x="${right}" y="${H - 5}">${esc(o.xName)}</text>`}<g class="cross"></g>${paper ? '' : `<rect class="c-hit" x="${r1(m.l)}" y="${m.t}" width="${r1(right - m.l)}" height="${yC - m.t}"/>`}</svg>` };
 }

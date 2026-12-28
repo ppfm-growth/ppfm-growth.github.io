@@ -7,11 +7,14 @@ export function number(s, en = false) {
   else if (c >= 0) s = s.split(',').length === 2 && !(en && THOUSANDS.test(s)) ? s.replace(',', '.') : s.replace(/,/g, '');
   return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(s) ? Number(s) : NaN;
 }
+// Three columns or more with this separator: as many cells in every row, and numbers in all of them but the first.
+const several = (lines, sep) => { const g = lines.map(l => l.trim().split(sep)), n = g[0].length; return lines.length > 1 && n > 2 && g.every(r => r.length === n) && g.slice(1).every(r => r.every(c => !c.trim() || !Number.isNaN(number(c)))); };
 // Pasted text -> rows of cells. Columns are split by tab, then semicolon, then spaces, then comma.
 export function cells(text) {
   const lines = text.replace(/\r\n?/g, '\n').split('\n').filter(l => l.trim()), all = re => lines.filter(l => re.test(l.trim())).length > lines.length / 2;
-  const sep = all(/\t/) ? '\t' : all(/;/) ? ';' : all(/^\S+\s+\S+$/) ? /\s+/ : all(/^[^,]+,[^,]+$/) && !all(/^-?\d+,\d+$/) ? ',' : all(/^-?\d+,\d+$/) && lines.length > 1 ? null : '\t';
-  return lines.map(l => sep === null ? [l.trim()] : l.trim().split(sep).map(c => c.trim()));
+  const sep = all(/\t/) ? '\t' : all(/;/) ? ';' : all(/^\S+\s+\S+$/) ? /\s+/ : all(/^[^,]+,[^,]+$/) && !all(/^-?\d+,\d+$/) ? ',' : all(/^-?\d+,\d+$/) && lines.length > 1 ? null : several(lines, /\s+/) ? /\s+/ : several(lines, /,/) && !all(/\t/) ? ',' : '\t';
+  const edge = sep === '\t' && !lines.every(l => /^\s*\t/.test(l)) ? l => l.replace(/\s+$/, '') : l => l.trim(); // a blank first cell keeps its column, unless the whole column is blank
+  return lines.map(l => sep === null ? [l.trim()] : edge(l).split(sep).map(c => c.trim()));
 }
 // A cell typed in one language, written for another: "2,50" <-> "2.50". The value never changes.
 export function rewrite(s, from, to) {

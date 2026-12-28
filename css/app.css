@@ -201,3 +201,27 @@ math { font-family: var(--math); } td math, th math { font-size: 1.15em; }
 /* phone: the name and "Como usar" on the first row, which scrolls away; the other buttons on the second, which stays */
 @media (max-width: 640px) { .bar { flex-wrap: wrap; gap: .4rem .75rem; top: -52px; } .brand { flex: 1 0 calc(100% - 10rem); } .tools { display: contents; } .howto { order: 1; margin-left: auto; height: 44px; } .langs { order: 2; margin-right: auto; } .tools .btn { order: 3; } #menu { top: 112px; top: calc(anchor(--save bottom) + 8px); } .tools .btn { anchor-name: --save; } }
 @media (max-width: 900px) { .brand p { display: none; } }
+
+/* several columns of y: one for each treatment or repeated plot */
+.grid.many input { padding: 0 .45rem; } .grid thead th { box-shadow: inset 0 -3px 0 var(--c, transparent); }
+.grid.many :is(thead th, tbody td):nth-child(2) { position: sticky; left: 0; z-index: 1; background: var(--paper); box-shadow: 1px 0 0 var(--pen-line); } .grid.many thead th:nth-child(2) { z-index: 2; }
+.grid.many thead th:nth-child(n+3) input { padding-right: 1.35rem; } .grid [data-drop] { position: absolute; right: 0; top: 0; width: 22px; height: 100%; padding: 0; border: 0; background: none; color: var(--ink-2); font-size: 1rem; line-height: 1; } .grid [data-drop]:focus-visible { outline-offset: -2px; }
+.gen.cols { margin-top: -.5rem; } .gen .link[hidden] { display: none; }
+@media (min-width: 1240px) { .shell.wide { grid-template-columns: 350px minmax(0, 1fr); } }
+/* comparison of the actions */
+#compare { margin-bottom: 2.75rem; padding-bottom: 2.25rem; border-bottom: 1.5px solid var(--ink); container-type: inline-size; } #compare[hidden] { display: none; } #compare.busy > :not(.kicker, .meter) { opacity: .5; transition: opacity .15s ease .25s; }
+.kicker { font-size: var(--t2); font-weight: 600; color: var(--ink-2); } #compare h1 { margin-top: .15rem; } #compare .skel { margin-top: 1.4rem; }
+.cpick { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem 1.75rem; margin: 1.3rem 0 1.4rem; font-size: var(--t1); } .cpick .field { flex: 0 1 290px; min-width: 0; } .cpick fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } .cpick legend { padding: 0; margin-bottom: .3rem; font-weight: 600; } .cpick fieldset div { display: flex; gap: .75rem; } .cpick fieldset label { display: inline-flex; align-items: center; gap: .4rem; }
+.cpick input { width: 6rem; height: 40px; padding: 0 .55rem; border: 1px solid var(--pen-line); border-radius: 6px; background: var(--paper); text-align: right; font-variant-numeric: tabular-nums; } .cpick p { flex-basis: 100%; } .cpick p:empty { display: none; }
+.aplot { position: relative; max-width: 1100px; } .aplot svg { display: block; width: 100%; height: auto; touch-action: pan-y; } .aplot + .legend { margin-left: 0; } .akey { margin: .35rem 0 1.4rem; }
+.tip i { display: inline-block; width: 9px; height: 9px; margin-right: .4rem; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--paper); } .key { width: 26px; height: 10px; margin-right: .55rem; } .legend .key { margin-right: 0; }
+.cmp.t { max-width: 1100px; } .cmp small { display: block; font-size: var(--t1); color: var(--ink-2); } .cmp .let { color: var(--pen-deep); } .cmp th.l { font-weight: 600; overflow-wrap: anywhere; } .cmp :is(td, tbody th) { vertical-align: baseline; } .cmp + .small { margin-top: .5rem; }
+#compare details { max-width: 1100px; margin-top: 1rem; } #compare details > p { max-width: 72ch; } #compare .refs { margin-top: 1rem; } .cout { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.1rem; }
+@container (max-width: 479px) { .cmp.t tr { display: block; } }
+@container (min-width: 480px) and (max-width: 799px) { .cmp.t tr { display: grid; grid-template-columns: 1fr 1fr; gap: 0 2.5rem; } .cmp tbody th { grid-column: 1 / -1; } }
+@container (max-width: 799px) { /* narrow: each treatment is a small list, with the name of every value beside it */
+  .cmp, .cmp tbody { display: block; } .cmp thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .cmp tr { padding: .7rem 0; } .cmp td > span { white-space: normal; } .cmp.t tbody tr + tr { border-top: 1px solid var(--rule); } .cmp.t tbody tr > * { display: flex; justify-content: space-between; gap: 1rem; padding: .18rem 0; border: 0; text-align: right; } .cmp.t tbody th.l { justify-content: flex-start; align-items: center; gap: 0; text-align: left; font-size: var(--t2); } .cmp td::before { content: attr(data-l); color: var(--ink-2); text-align: left; } .cmp td:has(> span:empty) { display: none !important; }
+}
+.each { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1.25rem; margin-bottom: 1.4rem; } .each button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .each i { display: inline-block; width: 10px; height: 10px; margin-right: .5rem; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--paper); } .each + .head h2 { font-size: 1.5rem; }
+@media (max-width: 899px) { .cpick input { height: 44px; font-size: 1rem; } .grid [data-drop] { width: 28px; } .grid.many thead th:nth-child(n+3) input { padding-right: 1.6rem; } }
+@media print { .cpick, .each .seg, .cout { display: none !important; } #compare { break-after: page; border: 0; } #compare details.pairs { display: block !important; } }

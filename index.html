@@ -50,12 +50,13 @@
     <label class="field"><span data-t="example"></span><select id="examples"></select></label>
     <p class="hint" data-t="paste"></p>
     <div class="grid-wrap" tabindex="-1">
-      <table class="grid"><thead><tr><th scope="col"><span class="sr" data-t="row"></span></th><th scope="col"><input id="xname" maxlength="40" autocomplete="off"></th><th scope="col"><input id="yname" maxlength="40" autocomplete="off"></th></tr></thead><tbody id="rows"></tbody></table>
+      <table class="grid"><thead><tr><th scope="col"><span class="sr" data-t="row"></span></th><th scope="col"><input id="xname" maxlength="40" autocomplete="off"></th></tr></thead><tbody id="rows"></tbody></table>
     </div>
+    <div class="gen cols"><button type="button" class="link" id="addy" data-t="addy"></button><button type="button" class="link" id="rep" data-t="rep" hidden></button></div>
     <p class="count" id="count" role="status"></p>
     <div class="gen"><button type="button" class="link" id="gen" data-t="gen"></button><button type="button" class="link" id="ungen" data-t="ungen" hidden></button></div>
   </section>
-  <main id="result" tabindex="-1"></main>
+  <main id="result" tabindex="-1"><section id="compare" hidden></section><div id="one"></div></main>
 </div>
 <footer class="foot">
   <div><h2 data-t="about"></h2><p data-t="aboutd"></p></div>

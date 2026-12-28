@@ -5,7 +5,7 @@ import { quantity, actionTo, QUANTITIES } from '../engine/forces.js';
 
 // c: { r (engine/forces.js), T (texts), name, X, Y (axis names), cmp [{r, name, color, dash}], q, mass, cut, fmt, pct, num, lo, hi, ref }
 const part = (h, body) => `<div class="part"><h3>${h}</h3>${body}</div>`;
-const table = (head, rows, cls = '') => { // explicit roles: on a phone the rows become grids and would lose them
+export const table = (head, rows, cls = '') => { // explicit roles: on a phone the rows become grids and would lose them
   const tr = (c, k = '') => `<tr role="row" class="${k}" style="--n:${head.length - 1}">${c}</tr>`;
   return `<div class="scroll"><table class="t gt ${cls}" role="table"><thead role="rowgroup">${tr(head.map((h, i) => `<th role="columnheader" scope="col"${i ? '' : ' class="l"'}>${h}</th>`).join(''))}</thead><tbody role="rowgroup">${rows.map(r => r.length === 1 ? tr(`<th role="rowheader" scope="rowgroup" class="l" colspan="${head.length}">${r[0]}</th>`, 'group') : tr(r.map((v, i) => i ? `<td role="cell">${v}</td>` : `<th role="rowheader" scope="row" class="l">${v}</th>`).join(''))).join('')}</tbody></table></div>`;
 };

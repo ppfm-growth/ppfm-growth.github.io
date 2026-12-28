@@ -20,6 +20,8 @@ function betainc(x, a, b) {
   return h * Math.exp(lgamma(a + b) - lgamma(a) - lgamma(b) + a * Math.log(x) + b * Math.log(1 - x)) / a;
 }
 export const tTwoTail = (t, df) => betainc(df / (df + t * t), df / 2, .5);
+// Upper tail of the F distribution.
+export const fTail = (F, a, b) => betainc(b / (b + a * F), b / 2, a / 2);
 export function tCrit(df, p = .05) {
   let a = 0, b = 1; while (tTwoTail(b, df) > p) b *= 2;
   for (let i = 0; i < 80; i++) { const m = (a + b) / 2; if (tTwoTail(m, df) > p) a = m; else b = m; }

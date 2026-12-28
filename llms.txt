@@ -5,6 +5,7 @@
 - Models: Weibull, Richards, general logistic (5 parameters), general (5 parameters), Richards (5 parameters), double Richards, double logistic, triple logistic. Ranked by AICc.
 - Combination (sum) of two or three curves chosen by the user, one for each phase (Gompertz, logistic, Richards, Weibull), fitted together and compared by AICc with the best model with fewer phases. One button tests every combination of two and of three curves, shows the best of each and suggests one.
 - Force analysis: points F0 (end of the lag), F1 (maximum force), Fi (inflection), F2 (minimum force), F3 (saturation) and F4; lag, exponential, quasi-linear, decay and saturation phases; velocity, acceleration, kinetic energy and action.
+- Comparison of treatments: several columns of y (up to 10 treatments; columns with the same name are replicates). The action (area under the kinetic energy curve) of each treatment, on one chart, with standard error, 95% interval, Welch's test, pairs with Holm's adjustment and letters.
 - Mechanical quantities for the total, new and existing mass: force, momentum, kinetic energy, power, work, impulse.
 - For each model: parameters, standard errors, 95% confidence intervals, p-values, R2, adjusted R2, AICc, BIC, Qm and critical chi-square.
 - Output: PNG or SVG figure, table for Excel, printable report, link with the data.
