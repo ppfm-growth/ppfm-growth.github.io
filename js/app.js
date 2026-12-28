@@ -168,7 +168,7 @@ const analyse = r => { const [lo, hi] = span(), k = `${lo} ${hi}`; if (done.get(
 const pct = v => fixed(v * 100, 1) + (S.lang === 'es' ? '\u00a0%' : '%');
 const plain = v => fmt(v).replace(/ × 10<sup>(.*?)<\/sup>/, 'e$1');
 function ctx() {
-  const m = get(S.sel), r = analyse(m), [lo, hi] = span(), end = r?.G.at(-1).x, cut = r && S.cut !== null ? Math.max(r.G[0].x, Math.min(S.cut, end)) : end;
+  const m = get(S.sel), r = analyse(m), [lo, hi] = span(), end = r && Math.min(r.G.at(-1).x, hi), cut = r && S.cut !== null ? Math.max(r.G[0].x, Math.min(S.cut, end)) : end;
   return { r, T: FORCE[S.lang], ref: t().ref, refs: TEXT[m.id].r, name: name(m.id), X: axis('x'), Y: axis('y'), q: S.q, mass: S.mass, cut, fmt, plain, pct, num: tick, lo, hi, cmp: S.cmp.map((id, i) => ({ r: analyse(get(id)), name: name(id), ...CMP[i] })) };
 }
 const chartBox = () => { const w = $('.plot')?.clientWidth || 760, W = Math.max(340, Math.min(1000, w)); return { W, H: Math.round(S.view === 'forces' ? Math.max(460, Math.min(680, W * .84)) : Math.max(300, Math.min(560, W * .64))) }; };

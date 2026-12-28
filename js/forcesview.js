@@ -40,7 +40,8 @@ function gains(c) {
 }
 export function actionPart(c) { // redrawn when the cut moves
   const { r, T, fmt, pct } = c, A = actionTo(r, c.cut), X = esc(c.X);
-  return stats([[T.action, `<b>${fmt(A.action)}</b>`], [T.actionp, pct(A.action / r.action)], [T.integral(X), fmt(A.integral)], [T.upto(esc(c.Y)), fmt(A.y)], [T.kemax, `${fmt(r.ke.ke)}<span>${T.at(fmt(r.ke.x), fmt(r.ke.y), X, esc(c.Y))}</span>`], ...(r.down ? [[T.plus, fmt(r.up)], [T.minus, fmt(r.down)]] : [])]);
+  const ok = Number.isFinite(r.action);
+  return (ok ? '' : `<p class="small">${T.noaction}</p>`) + stats([...(ok ? [[T.action, `<b>${fmt(A.action)}</b>`], [T.actionp, pct(A.action / r.action)]] : []), [T.asum, fmt(A.sum)], [T.upto(esc(c.Y)), fmt(A.y)], [T.kemax, `${fmt(r.ke.ke)}<span>${T.at(fmt(r.ke.x), fmt(r.ke.y), X, esc(c.Y))}</span>`], ...(ok && r.down ? [[T.plus, fmt(r.up)], [T.minus, fmt(r.down)]] : [])]);
 }
 export function mechPart(c) {
   const { r, T, fmt } = c, P = c.q === 'dec' ? null : quantity(r, c.q, c.mass).filter(p => p[1] !== null), hi = P?.reduce((a, b) => b[1] > a[1] ? b : a), lo = P?.reduce((a, b) => b[1] < a[1] ? b : a), at = p => `${fmt(p[1])}<span>${esc(c.X)} = ${fmt(p[0])}</span>`;
@@ -54,7 +55,7 @@ export function forcesPart(c) {
   const X = esc(c.X), Y = esc(c.Y), rows = r.sets?.flatMap((s, k) => [...(r.multi ? [[T.nth[k]]] : []), ...['P1', 'Pi', 'P2'].map(id => { const q = id === 'Pi' ? s.Fi : s[id]; return [`<b>${id}${pr(k)}</b> ${T[id]}`, fmt(q.x), fmt(q.y), fmt(q.v), id === 'Pi' && !r.multi ? '0' : fmt(q.a)]; })]);
   return (r.sets ? points(c) + stages(c) + (r.multi ? '' : gains(c)) : '')
     + part(T.h.va, (c.cmp.length ? '<ul class="legend"></ul>' : '') + figure('v', T.v) + figure('a', T.a) + (rows ? table([T.point, X, Y, T.v, T.a], rows) : '') + stats([[T.vmax, fmt(r.multi || !r.sets ? r.fast.v : r.sets[0].Fi.v)], [T.vmean, fmt(r.mean)], ...(r.share ? [[T.share, pct(r.share)]] : [])]))
-    + part(T.h.action, `<p class="small">${T.actiond}</p>${figure('ke', T.ke)}<label class="cut" for="cut"><span>${T.cut(X)} <output id="cut-x">${fmt(c.cut)}</output></span><input type="range" id="cut" min="0" max="3000" step="10" value="${Math.round((c.cut - r.G[0].x) / r.h)}" aria-valuetext="${X} = ${fmt(c.cut).replace(/<[^>]+>/g, '')}"></label><div id="action">${actionPart(c)}</div>`)
+    + part(T.h.action, `<p class="small">${T.actiond(X)}</p>${figure('ke', T.ke)}<label class="cut" for="cut"><span>${T.cut(X)} <output id="cut-x">${fmt(c.cut)}</output></span><input type="range" id="cut" min="0" max="3000" step="10" value="${Math.round((c.cut - r.G[0].x) / r.h)}" aria-valuetext="${X} = ${fmt(c.cut).replace(/<[^>]+>/g, '')}"></label><div id="action">${actionPart(c)}</div>`)
     + part(T.h.mech, `<p class="small">${T.mechd}</p><div id="mech">${mechPart(c)}</div>${chain(T)}`) + refs;
 }
 const PLAIN = { v: 'v', a: 'a', ke: 'ke' };
@@ -87,9 +88,9 @@ export function forceRows(c) { // for the CSV: everything on the page, then the 
     if (!r.multi) out.push([T.h.gain, Y, T.v, T.since, T.part], ...r.gain.map((q, i) => [q.id === 'start' ? T.start : q.id === 'a' ? T.asymptote : q.id, q.y, q.v, i ? q.gain : null, i ? q.part * 100 : null]), []);
     out.push([T.h.va, '', X, Y, T.v, T.a], ...r.sets.flatMap((s, k) => [['P1' + pr(k), T.P1, s.P1], ['Pi' + pr(k), T.Pi, s.Fi], ['P2' + pr(k), T.P2, s.P2]].map(([a, b, q]) => [a, b, q.x, q.y, q.v, q.a])), []);
   }
-  const A = actionTo(r, c.cut);
-  out.push([T.vmax, r.multi || !r.sets ? r.fast.v : r.sets[0].Fi.v], [T.vmean, r.mean], ...(r.share ? [[T.share, r.share]] : []), [T.kemax, r.ke.ke, X, r.ke.x, Y, r.ke.y], [`${T.cut(X)} ${c.plain(c.cut)}`, A.action], [T.integral(X), A.integral], [T.action, r.action], ...(r.down ? [[T.plus, r.up], [T.minus, r.down]] : []), []);
+  const A = actionTo(r, c.cut), num = v => Number.isFinite(v) ? v : null;
+  out.push([T.vmax, r.multi || !r.sets ? r.fast.v : r.sets[0].Fi.v], [T.vmean, r.mean], ...(r.share ? [[T.share, r.share]] : []), [T.kemax, r.ke.ke, X, r.ke.x, Y, r.ke.y], [`${T.cut(X)} ${c.plain(c.cut)}`, num(A.action)], [T.action, num(r.action)], [T.asum, r.sum], ...(r.down ? [[T.plus, r.up], [T.minus, r.down]] : []), []);
   const cols = QUANTITIES.flatMap(q => ['m', 'n', 'e'].map(m => [T.named[q]?.[m] ?? `${T.q[q]} (${T.massname.toLowerCase()}: ${T.mass[m].toLowerCase()})`, quantity(r, q, m)]));
-  out.push([X, Y, T.v, T.a, T.q.dec, T.action, ...cols.map(q => q[0])], ...r.G.map((q, i) => [q.x, q.y, q.v, q.a, q.dec, q.action, ...cols.map(z => z[1][i][1])]));
+  out.push([X, Y, T.v, T.a, T.q.dec, T.action, T.asum, ...cols.map(q => q[0])], ...r.G.map((q, i) => [q.x, q.y, q.v, q.a, q.dec, num(q.action), q.sum, ...cols.map(z => z[1][i][1])]));
   return out;
 }

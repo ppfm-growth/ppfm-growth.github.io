@@ -3,25 +3,39 @@
 //   force = mass x acceleration. The one of the new mass is the "ontogenetic growth force", from which the points come:
 //   F1 maximum, Fi inflection (no force), F2 minimum, one set per growth phase; F3 end of the phase; F0 end of the lag;
 //   F4 end of the curve, close to the asymptote. F0 and the last F3 are where the third difference of that force peaks.
-// The new mass depends on the size of the step, and so do the growth force and the action (a sum over the grid).
+// The new mass depends on the size of the step, and so does the growth force.
+//   action = integral of the kinetic energy over x, from the start of the range. It does not depend on the step.
+//   sum = the action as the workbook has it: the kinetic energy added over the grid, which grows with the number of steps.
 const N = 3000;
 const START = new Set(['wb', 'ri', 'gl', 'g5', 'r5']); // tables that start at the first x; the multiphase ones start one step later
+
+// Area under f from a to b: Gauss-Legendre with 3 points, exact up to the 5th degree.
+const gauss = (f, a, b) => { const c = (a + b) / 2, d = (b - a) / 2, z = d * Math.sqrt(.6); return d * (5 * f(c - z) + 8 * f(c) + 5 * f(c + z)) / 9; };
+// The same where the velocity has no limit at a: there f follows a power of x - a, and the area is infinite if the power is -1 or less.
+const opening = (f, a, b) => { const d = (b - a) * 1e-6, k = Math.log2(f(a + 2 * d) / f(a + d)); if (!(k > -.999)) return Infinity; let s = f(a + d) * d / (k + 1); for (let l = d; l < b - a;) { const n = Math.min(l * 2, b - a); s += gauss(f, a + l, a + n); l = n; } return s; };
 
 export function forces(m, p, lo, hi) {
   const h = (hi - lo) / N, from = START.has(m.id) ? 0 : 1, sets = m.phases(p), multi = sets.length > 1;
   const G = Array.from({ length: N + 1 }, (_, i) => { const x = lo + h * (i + from), [y, v, a] = m.j(x, p); return { x, y, v, a }; });
   if (!G.every((q, i) => Number.isFinite(q.y) && (i === 0 || Number.isFinite(q.v + q.a)))) return null;
   if (!Number.isFinite(G[0].v + G[0].a)) G[0].v = G[0].a = null;
-  let total = 0, down = 0;
+  let sum = 0;
+  const sign = v => multi && v < 0 ? -1 : 1; // falling stretches of a multiphase curve count apart
   G.forEach((q, i) => {
     q.dy = i ? q.y - G[i - 1].y : null; q.g = i ? q.y * q.a - G[i - 1].y * q.a : null; q.dec = q.v ? -q.a / q.v ** 2 : null;
-    q.ke = q.v === null ? 0 : q.y * q.v ** 2 / 2 * (multi && q.v < 0 ? -1 : 1); // falling stretches of a multiphase curve count apart
-    if (q.ke < 0) down += q.ke; else total += q.ke; q.action = total + down;
+    q.ke = q.v === null ? 0 : q.y * q.v ** 2 / 2 * sign(q.v); q.sum = sum += q.ke;
+  });
+  const energy = x => { const [y, v] = m.j(x, p); return y * v ** 2 / 2 * sign(v); };
+  let up = 0, down = 0, x0 = lo;
+  G.forEach((q, i) => { // up to hi: the grid of the multiphase models goes one step beyond it
+    const x1 = i === N ? hi : Math.min(q.x, hi);
+    if (x1 > x0) { const A = x0 === lo && !Number.isFinite(energy(lo)) ? opening(energy, x0, x1) : gauss(energy, x0, x1); if (A < 0) down += A; else up += A; x0 = x1; }
+    q.action = up + down;
   });
   const top = (k, a = 0, b = N, s = 1) => { let j = -1; for (let i = a; i <= b; i++) if (G[i][k] !== null && Number.isFinite(G[i][k]) && (j < 0 || s * G[i][k] > s * G[j][k])) j = i; return j; };
   const upTo = x => Math.max(0, Math.min(N, Math.floor((x - G[0].x) / h + 1e-9))); // last grid point not beyond x
   const ke = G[top('ke')], fast = G[top('v')];
-  const r = { G, h, lo, hi, multi, ke, fast, up: total, down, action: total + down, mean: m.id === 'ri' ? p[0] * p[2] / (2 * (p[1] + 1)) : G.reduce((t, q) => t + (q.v ?? 0), 0) / (N + 1), asymptote: sets.at(-1).level, sets: null };
+  const r = { G, h, lo, hi, multi, ke, fast, up, down, action: up + down, sum, mean: m.id === 'ri' ? p[0] * p[2] / (2 * (p[1] + 1)) : G.reduce((t, q) => t + (q.v ?? 0), 0) / (N + 1), asymptote: sets.at(-1).level, sets: null };
   if (!multi) {
     const i = top('v'); if (i <= 1 || i >= N - 1 || !(G[i - 1].a > 0 && G[i + 1].a < 0)) return r; // fastest at an end or falling: no inflection to analyse
     if (sets[0].centre === null || m.id === 'gl' || m.id === 'r5') sets[0].centre = G[i].x; // these sheets take the row of the highest velocity
@@ -73,5 +87,5 @@ export function quantity(r, k, mass = 'm') {
     return [q.x, M * { force: q.a, momentum: q.v, energy: q.v ** 2 / 2, power: q.a * q.v, work: q.a * (q.y - y0), impulse: q.a * q.x }[k]];
   });
 }
-// Action up to x: the kinetic energy added over the grid, from the first point to x. `integral` is the same area in units of x.
-export function actionTo(r, x) { const i = Math.max(0, Math.min(N, Math.floor((x - r.G[0].x) / r.h + 1e-6))), q = r.G[i]; return { x: q.x, y: q.y, i, action: q.action, integral: q.action * r.h }; }
+// Action up to x, and the sum of the workbook up to the same point.
+export function actionTo(r, x) { const i = Math.max(0, Math.min(N, Math.floor((x - r.G[0].x) / r.h + 1e-6))), q = r.G[i]; return { x: q.x, y: q.y, i, action: q.action, sum: q.sum }; }
