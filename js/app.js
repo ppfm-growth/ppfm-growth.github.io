@@ -4,14 +4,14 @@ import { forces } from '../engine/forces.js';
 import { generate } from '../engine/generate.js';
 import { TEXT, UI, LANGS, FORCE, CURVE } from './text.js';
 import { EXAMPLES } from './examples.js';
-import { mainChart, forceChart, residChart, paperChart, esc, RED, GREEN, KINDS } from './chart.js';
+import { mainChart, forceChart, residChart, paperChart, partsChart, esc, RED, GREEN, KINDS, PART } from './chart.js';
 import { forcesPart, actionPart, mechPart, drawForces, forceRows, lead, glyph, bare } from './forcesview.js';
 import { mathml } from './mathml.js';
 import { number as parse, rewrite, pasted, cells } from './parse.js';
 
 const $ = s => document.querySelector(s), MAX = 1000, MIN = 7, KEY = 'ppfm-data';
 const CMP = [{ color: '#15202b', dash: '9 6' }, { color: '#6d7a87', dash: '2 6' }];
-const S = { lang: 'pt', rows: [], x: '', y: '', sel: null, cmp: [], res: null, points: [], state: 'empty', done: 0, bad: 0, over: false, view: 'forces', q: 'force', mass: 'n', lo: null, hi: null, cut: null, zoom: null, pts: {}, more: false, gen: null,
+const S = { lang: 'pt', rows: [], x: '', y: '', sel: null, cmp: [], res: null, points: [], state: 'empty', done: 0, bad: 0, over: false, view: 'forces', q: 'force', mass: 'n', lo: null, hi: null, cut: null, zoom: null, pts: {}, split: false, more: false, gen: null,
   sums: [], pair: ['go', '', ''], tried: null, want: null, raw: null, fitted: null, note: '', found: null }; // sums of curves: those in the list, the curves in the boxes (the 2nd and the 3rd may be empty), the last one tried, the one to open when ready; every fit and the points they are from; the search for the best sum (the one it suggests, the best of two, the best of three and how many of each were tried)
 const t = () => UI[S.lang], li = () => LANGS.indexOf(S.lang), name = id => TEXT[id].n[li()];
 const axis = k => S[k].trim() || k, locale = () => ({ pt: 'pt-BR', en: 'en-US', es: 'es' })[S.lang];
@@ -52,7 +52,7 @@ function keep() { try { localStorage.setItem(KEY, JSON.stringify({ l: S.lang, x:
 function load(rows, x = '', y = '', g = null, sums = []) {
   S.sums = [...new Set([...sums, g])].filter(id => BY_ID[id]?.sum); S.tried = S.sums.at(-1) ?? null; S.want = S.found = null; S.note = '';
   S.gen = TEXT[g] ? g : null; source = null; $('#ungen').hidden = true;
-  S.over = rows.length > MAX; S.rows = rows.slice(0, MAX).map(r => [String(r[0] ?? ''), String(r[1] ?? '')]); S.x = x; S.y = y; S.sel = null; S.cmp = []; S.lo = S.hi = S.cut = S.zoom = null; S.pts = {};
+  S.over = rows.length > MAX; S.rows = rows.slice(0, MAX).map(r => [String(r[0] ?? ''), String(r[1] ?? '')]); S.x = x; S.y = y; S.sel = null; S.cmp = []; S.lo = S.hi = S.cut = S.zoom = null; S.pts = {}; S.split = false;
   $('#xname').value = x; $('#yname').value = y; drawRows(); changed(0);
 }
 
@@ -179,12 +179,28 @@ const chartData = () => {
 // Points on the chart: all of them at first. The boxes below the chart change it, for each view.
 const view = () => analyse(get(S.sel)).multi ? S.zoom : null, picked = () => S.pts[view() ?? 'whole'] ?? new Set((analyse(get(S.sel)).points ?? []).map(q => q.id));
 const forceData = () => { const T = FORCE[S.lang]; return { ...chartData(), pts: picked(), r: analyse(get(S.sel)), short: T.short, nth: T.nth, zoom: view(), force: T.gforce, label: T.main(name(S.sel)) }; };
+// What each curve of a combination adds to the total: a chart of its own, only when asked for with the button beside the chart.
+const WORKBOOK = { dl: ['lo', 'lo'], dr: ['ri', 'ri'], tl: ['lo', 'lo', 'lo'] }, DASH = ['8 6', '3 6', '12 5 3 5']; // the combinations that are models of the workbook
+const splits = () => S.split && phasesOf(S.sel) > 1;
+function partsData() {
+  const r = get(S.sel), m = BY_ID[r.id], T = t().parts, nth = FORCE[S.lang].nth, [lo, hi] = span(), P = analyse(r)?.sets ?? [];
+  return { ...chartData(), parts: m.parts(r.p).map((f, i) => ({ f, name: `${nth[i]}: ${CURVE[(m.sum ?? WORKBOOK[m.id])[i]].n[li()]}`, color: PART[i], dash: DASH[i] })), ends: nth, total: T.total, marks: P.map((q, i) => ({ x: q.Fi.x, y: q.Fi.y, label: T.infl(i + 1) })), lo, hi, label: T.label(name(r.id)) };
+}
+const shareOf = (v, y, top) => Math.abs(y) > 1e-6 * top ? pct(v / y) : ''; // no share where the total is still practically zero
+function sharesTable(d) { // at the end of the range
+  const T = t().parts, y = d.main(d.hi), V = d.parts.map(c => c.f(d.hi)); if (![y, ...V].every(Number.isFinite)) return '';
+  return `<h3>${T.h(`${esc(d.xName)} = ${fmt(d.hi)}`)}</h3><table class="t"><thead><tr><th scope="col" class="l">${T.curve}</th><th scope="col">${esc(d.yName)}</th><th scope="col">${T.share}</th></tr></thead><tbody>${d.parts.map((c, i) => `<tr><th scope="row" class="l">${c.name}</th><td>${fmt(V[i])}</td><td>${shareOf(V[i], y, 1)}</td></tr>`).join('')}<tr class="sum-row"><th scope="row" class="l">${T.total}</th><td>${fmt(y)}</td><td>${shareOf(y, y, 1)}</td></tr></tbody></table><p class="small">${V.some(v => v < 0) ? T.minus : T.note}</p>`;
+}
+function partsRows() { // for Excel: the total and each curve along the range
+  const T = t().parts, d = partsData(), n = 100; return [[], [T.title, name(S.sel)], [d.xName, T.total, ...d.parts.map(c => c.name)], ...Array.from({ length: n + 1 }, (_, i) => { const x = i === n ? d.hi : d.lo + (d.hi - d.lo) * i / n; return [x, d.main(x), ...d.parts.map(c => c.f(x))].map(v => Number.isFinite(v) ? v : null); })];
+}
 const showing = () => S.view === 'forces' && !!analyse(get(S.sel)); // the forces chart can be drawn
 function drawChart(first) {
-  const r = get(S.sel), c = chartData(), F = showing(), out = F ? forceChart({ ...forceData(), ...chartBox() }) : mainChart({ ...c, ...chartBox(), others: S.res.ranked.filter(q => q.id !== S.sel && !S.cmp.includes(q.id)).map(q => ({ id: q.id, f: curve(q) })), label: t().chart(name(r.id)) });
+  const r = get(S.sel), c = chartData(), D = splits() ? partsData() : null, F = !D && showing(), out = D ? partsChart({ ...D, ...chartBox() }) : F ? forceChart({ ...forceData(), ...chartBox() }) : mainChart({ ...c, ...chartBox(), others: S.res.ranked.filter(q => q.id !== S.sel && !S.cmp.includes(q.id)).map(q => ({ id: q.id, f: curve(q) })), label: t().chart(name(r.id)) });
   $('.plot').innerHTML = out.svg + '<div class="tip"></div>'; $('.plot').classList.toggle('draw', !!first);
-  drawZoom(F); drawPicks(F ? out.all : []); $('.plot + .legend').innerHTML = F ? forceKey(c) : legend(c, true); $('.range').hidden = S.view !== 'forces';
-  F ? hoverForces(out) : hover(out.s, out.m, r);
+  drawZoom(F); drawPicks(F ? out.all : []); $('.plot + .legend').innerHTML = D ? legend({ name: D.total, cmp: [...D.parts, ...D.cmp] }) : F ? forceKey(c) : legend(c, true); $('.range').hidden = S.view !== 'forces';
+  const b = $('#split'); b.hidden = phasesOf(S.sel) < 2; b.textContent = t().parts[D ? 'hide' : 'show']; $('.shares').hidden = !D; $('.shares').innerHTML = D ? sharesTable(D) : '';
+  D ? hoverParts(out, D) : F ? hoverForces(out) : hover(out.s, out.m, r);
 }
 // Several phases: the whole curve or one phase alone. The points crowd together and the force of the later phases is far smaller.
 function drawZoom(F) {
@@ -229,6 +245,15 @@ function hoverForces({ s, m, sg, yB, yC }) {
     tip.innerHTML = `${esc(axis('x'))}: <b>${fmt(q.x)}</b><br>${esc(axis('y'))}: <b>${fmt(q.y)}</b><br>${T.v}: <b>${fmt(q.v)}</b><br>${T.gforce}: <b>${fmt(q.g)}</b>`; place(tip, X * k, Y * k, b);
   };
 }
+function hoverParts({ s, m, yB }, d) { // at any x: the total and what each curve adds to it
+  const svg = $('.plot svg'), tip = $('.tip'), cross = svg.querySelector('.cross'), W = svg.viewBox.baseVal.width, top = Math.max(...S.points.map(p => Math.abs(p[1])));
+  svg.onpointerleave = () => { tip.classList.remove('on'); cross.innerHTML = ''; };
+  svg.onpointermove = e => {
+    const b = svg.getBoundingClientRect(), k = b.width / W, x = Math.max(d.lo, Math.min(d.hi, s.x0 + ((e.clientX - b.left) / k - m.l) / (W - m.l - m.r) * (s.x1 - s.x0))), y = d.main(x), X = s.sx(x), V = d.parts.map(c => c.f(x)), dot = (v, c) => Number.isFinite(v) ? `<circle cx="${X}" cy="${s.sy(v)}" r="4.5" fill="#fff" stroke="${c}" stroke-width="2.5"/>` : ''; if (!Number.isFinite(y)) return svg.onpointerleave();
+    cross.innerHTML = `<line class="c-cross" x1="${X}" x2="${X}" y1="${m.t}" y2="${yB}"/>${V.map((v, i) => dot(v, PART[i])).join('')}${dot(y, RED)}`;
+    tip.innerHTML = `${esc(d.xName)}: <b>${fmt(x)}</b><br>${d.total}: <b>${fmt(y)}</b>${d.parts.map((c, i) => { const p = shareOf(V[i], y, top); return `<br><i style="background:${PART[i]}"></i>${c.name}: <b>${fmt(V[i])}</b>${p && ` (${p})`}`; }).join('')}`; place(tip, X * k, s.sy(y) * k, b);
+  };
+}
 function hover(s, m, r) {
   const svg = $('.plot svg'), tip = $('.tip'), cross = svg.querySelector('.cross'), [, , W, H] = svg.getAttribute('viewBox').split(' ').map(Number);
   const off = () => { tip.classList.remove('on'); cross.innerHTML = ''; };
@@ -268,7 +293,7 @@ function render(first) {
   const el = $('#result'), T = t(); el.classList.remove('busy'); $('#gen').disabled = !(source ?? S).res; $('#dl').disabled = S.state !== 'ok' && !(S.state === 'busy' && S.res);
   const say = (h, p) => { el.innerHTML = `<div class="blank"><h1>${h}</h1><p>${p}</p></div>`; };
   if (S.res && S.state !== 'fail') {
-    el.innerHTML = `<div class="head">${headline()}</div><div class="top"><figure><p class="lead2"></p><div class="zoom" hidden></div><div class="plot"></div><ul class="legend"></ul><fieldset class="pts" hidden></fieldset><div class="range"></div></figure><div class="ranking"><section class="sum" aria-label="${T.sum.h}">${sumBox()}</section><div class="list">${rankTable()}</div></div><section class="detail">${detail()}</section></div>`; drawSum(); drawRange(); drawChart(first); drawDetail();
+    el.innerHTML = `<div class="head">${headline()}</div><div class="top"><figure><p class="lead2"></p><div class="views"><div class="zoom" hidden></div><button type="button" class="btn ghost" id="split" hidden></button></div><div class="plot"></div><ul class="legend"></ul><div class="shares" hidden></div><fieldset class="pts" hidden></fieldset><div class="range"></div></figure><div class="ranking"><section class="sum" aria-label="${T.sum.h}">${sumBox()}</section><div class="list">${rankTable()}</div></div><section class="detail">${detail()}</section></div>`; drawSum(); drawRange(); drawChart(first); drawDetail();
   } else if (S.state === 'busy') el.innerHTML = `<div aria-busy="true"><h1>${T.working}</h1><div class="meter"><i style="transform:scaleX(0)"></i></div><div class="top skel"><i style="height:420px"></i><i style="height:420px"></i></div></div>`;
   else if (S.state === 'few') say(T.few, T.fewd(S.points.length)); else if (S.state === 'flat') say(T.flat, T.flatd); else if (S.state === 'fail') say(T.fail, T.faild); else say(T.empty, T.emptyd);
 }
@@ -293,8 +318,8 @@ function pick(id) { // keeps the page where it is and the focus on the chosen ro
 const toast = m => { const e = $('#toast'); e.textContent = m; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2600); };
 const copy = s => navigator.clipboard.writeText(s).then(() => toast(t().copied), () => toast(t().nocopy));
 function save(blob, file) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
-const file = () => `ppfm-${S.sel}${showing() ? '-' + { pt: 'forcas', en: 'forces', es: 'fuerzas' }[S.lang] : ''}`;
-const figure = () => showing() ? forceChart({ ...forceData(), W: 900, H: 780 }, true).svg : paperChart(chartData());
+const file = () => `ppfm-${S.sel}${splits() ? '-' + t().parts.file : showing() ? '-' + { pt: 'forcas', en: 'forces', es: 'fuerzas' }[S.lang] : ''}`;
+const figure = () => splits() ? partsChart({ ...partsData(), W: 900, H: 640 }, true).svg : showing() ? forceChart({ ...forceData(), W: 900, H: 780 }, true).svg : paperChart(chartData());
 function png() {
   const img = new Image(), url = URL.createObjectURL(new Blob([figure()], { type: 'image/svg+xml' }));
   img.onload = () => { const c = document.createElement('canvas'); c.width = 3200; c.height = Math.round(3200 * img.height / img.width); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); c.toBlob(b => save(b, `${file()}.png`)); };
@@ -305,6 +330,7 @@ function csv() { // semicolon and decimal comma in Portuguese and Spanish, as Ex
   const rows = showing() ? forceRows(ctx()) : [['#', T.model, T.st.np, T.st.r2, T.st.r2adj, T.st.sse, T.st.rmse, T.st.aicc, T.delta, T.st.bic, T.st.qm, T.st.chi], ...S.res.ranked.map(m => [m.place, name(m.id), m.np, m.r2, m.r2adj, m.sse, m.rmse, m.aicc, m.delta, m.bic, m.qm, m.chi]), [],
     [T.model, T.par, '', T.est, T.se, `${T.ci} (1)`, `${T.ci} (2)`, T.pv], ...S.res.ranked.flatMap(m => TEXT[m.id].p.map((p, i) => [name(m.id), plain(p[0]), p[1 + l], m.p[i], m.se?.[i], m.lo?.[i], m.hi?.[i], m.pv?.[i]])), [],
     [name(r.id)], [axis('x'), axis('y'), T.pred, T.res], ...S.points.map((p, i) => [p[0], p[1], r.pred[i], p[1] - r.pred[i]])];
+  if (splits()) rows.push(...partsRows());
   return '\ufeff' + rows.map(a => a.map(q).join(en ? ',' : ';')).join('\r\n');
 }
 const b64 = { enc: s => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), dec: s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))) };
@@ -324,7 +350,7 @@ function setLang(l, redraw = true) {
   menu();
   if (redraw) { drawRows(); count(); render(); }
 }
-function menu() { const T = t(), G = S.view === 'forces' ? { pngd: FORCE[S.lang].pngd, csvd: FORCE[S.lang].csvd } : {}; $('#menu').innerHTML = ['png', 'svg', 'csv', 'print', 'link'].map(k => `<button type="button" data-do="${k}"><b>${T[k]}</b><span>${G[k + 'd'] ?? T[k + 'd']}</span></button>`).join(''); }
+function menu() { const T = t(), G = S.view === 'forces' ? { pngd: FORCE[S.lang].pngd, csvd: FORCE[S.lang].csvd } : {}; if (S.res && splits()) G.pngd = t().parts.pngd; $('#menu').innerHTML = ['png', 'svg', 'csv', 'print', 'link'].map(k => `<button type="button" data-do="${k}"><b>${T[k]}</b><span>${G[k + 'd'] ?? T[k + 'd']}</span></button>`).join(''); }
 const openExample = i => { load(EXAMPLES[i][1].map(p => p.map(cellText))); S.sel = EXAMPLES[i][2]; }; // opens on the model of the author's sheet
 $('#langs').onclick = e => { const l = e.target.dataset.lang; if (l) setLang(l); };
 $('#examples').onchange = e => { if (e.target.value) openExample(+e.target.value); };
@@ -363,7 +389,7 @@ document.querySelector('.grid').addEventListener('paste', e => {
   let r = +(e.target.dataset.r ?? 0), c = +(e.target.dataset.c ?? 0); const wide = g.some(q => q.length > 1), first = g[0];
   if (wide) c = 0;
   if (first.every(v => v && Number.isNaN(number(v))) && g.length > 1) { g.shift(); if (wide) { [S.x, S.y] = first; $('#xname').value = S.x; $('#yname').value = S.y ?? ''; S.y ??= ''; } else { S[c ? 'y' : 'x'] = first[0]; $(c ? '#yname' : '#xname').value = first[0]; } }
-  if (wide && r === 0) { S.rows = []; S.gen = source = S.sel = S.lo = S.hi = S.cut = S.zoom = S.tried = S.want = S.found = null; S.cmp = []; S.sums = []; S.note = ''; S.pts = {}; $('#ungen').hidden = true; } // a full paste at the top replaces what was there
+  if (wide && r === 0) { S.rows = []; S.gen = source = S.sel = S.lo = S.hi = S.cut = S.zoom = S.tried = S.want = S.found = null; S.cmp = []; S.sums = []; S.note = ''; S.pts = {}; S.split = false; $('#ungen').hidden = true; } // a full paste at the top replaces what was there
   S.over = r + g.length > MAX;
   g.slice(0, MAX - r).forEach((q, i) => { const k = r + i; while (S.rows.length <= k) S.rows.push(['', '']); if (wide) S.rows[k] = [q[0] ?? '', q[1] ?? '']; else S.rows[k][c] = q[0]; });
   $('#examples').value = ''; drawRows(); changed(0);
@@ -374,6 +400,7 @@ $('#result').addEventListener('click', e => {
   if (e.target.id === 'sum-go') { if (e.target.getAttribute('aria-busy') !== 'true') addSum(); return; }
   if (e.target.id === 'sum-all') { if (e.target.getAttribute('aria-busy') !== 'true') searchSums(); return; }
   if (e.target.id === 'more') { S.more = !S.more; $('.ranking .list').innerHTML = rankTable(); return $('#more').focus({ preventScroll: true }); }
+  if (e.target.id === 'split') { S.split = !S.split; menu(); return drawChart(true); }
   if (e.target.id === 'sum-drop') return dropSums();
   const { view, q, mass, zoom, pts } = e.target.dataset;
   if (pts) return togglePoints(pts, e.target.checked);

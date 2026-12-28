@@ -4,6 +4,7 @@ const r1 = v => Math.round(v * 10) / 10;
 export const RED = '#c00000', GREEN = '#00813a', BLUE = '#0064ad';
 export const POINT = { F0: '#ed7d31', F1: '#0070c0', Fi: '#7030a0', F2: '#ffc000', F3: '#00b050', F4: '#7f7f7f' };
 export const KINDS = ['lag', 'exp', 'linear', 'decay', 'sat'];
+export const PART = ['#d98200', '#1c86d1', '#6a2c9c']; // the curves of a combination, told apart by the usual kinds of colour blindness too
 const BAND = { lag: '#ececec', exp: '#d6e8f7', linear: '#e7dcf1', decay: '#fdeebf', sat: '#d3efdd' };
 const base = id => id.replace(/′/g, '');
 export function mark(id, k, x, y, r = 6, extra = '') {
@@ -88,6 +89,29 @@ ${data.map(p => `<circle cx="${r1(s.sx(p[0]))}" cy="${r1(s.sy(p[1]))}" r="${o.po
 <g clip-path="url(#${id}2)"><g class="reveal">${line(G.map((q, i) => (i ? 'L' : 'M') + r1(s.sx(q.x)) + ' ' + r1(Math.max(-9999, Math.min(9999, sg(q.g))))).join(''), GREEN, 2.25)}</g></g>${P.filter(q => !set || q.k === o.zoom).map(q => mark(q.id, q.k, s.sx(q.x), sg(q.g ?? 0), 4)).join('')}${P.map(q => mark(q.id, q.k, s.sx(q.x), s.sy(q.y), 5.2)).join('')}${tags}
 ${paper ? T(24, (m.t + yA) / 2, o.yName, 'middle', `transform="rotate(-90 24 ${r1((m.t + yA) / 2)})"`) + T(24, (yB + yC) / 2, o.force, 'middle', `transform="rotate(-90 24 ${r1((yB + yC) / 2)})"`) + T((m.l + right) / 2, yC + 48, o.xName) : `<text class="c-name" x="${m.l}" y="14" style="fill:${RED}">${esc(o.yName)}</text><text class="c-name" text-anchor="end" x="${right}" y="${H - 4}">${esc(o.xName)}</text><text class="c-name" x="${m.l}" y="${yB - 11}" stroke="#fff" stroke-width="5" paint-order="stroke" style="fill:${GREEN}">${esc(o.force)}</text>`}${leg}${key}<g class="cross"></g>${paper ? '' : `<rect class="c-hit" x="${m.l}" y="${m.t}" width="${right - m.l}" height="${yC - m.t}"/>`}</svg>`;
   return { s, m: { ...m, b: foot }, sg, yB, yC, svg, all };
+}
+// What each curve of a combination adds to the total: the total, one dashed line for each curve and the inflections on the total.
+// o: parts [{f, name, color, dash}], total (its name), marks [{x, y, label}], lo, hi, ends [short name of each curve]; the rest as in the charts above. Also for the downloaded figure.
+export function partsChart(o, paper = false) {
+  const { W, H } = o, F = `font-family="${paper ? 'Arial, Helvetica, sans-serif' : 'Libre Franklin, Segoe UI, sans-serif'}"`, fs = paper ? 16 : 13, ink = paper ? '#000' : '#15202b', soft = paper ? '#000' : '#465564';
+  const rows = paper ? wrap([{ name: o.total, color: RED, dash: '' }, ...o.parts, ...o.cmp], W - 110, fs) : [], m = { l: paper ? 92 : 66, r: 18, t: (rows.length ? 6 + 28 * rows.length : 0) + (paper ? 20 : 30), b: paper ? 62 : 52 };
+  const V = o.parts.flatMap(c => Array.from({ length: 161 }, (_, i) => c.f(o.lo + (o.hi - o.lo) * i / 160))).filter(Number.isFinite), low = Math.min(0, ...V), high = Math.max(0, ...V);
+  const s = scales([...o.points, [o.lo, low], [o.hi, high]], [o.main, ...o.cmp.map(c => c.f)], W, H, m, o.lo, o.hi);
+  if (s.y0 > -.04 * s.y1) s.y0 = -.04 * s.y1; s.sy = v => H - m.b - (v - s.y0) / (s.y1 - s.y0) * (H - m.t - m.b); // room under zero, where the curves of the later phases start
+  const T = (x, y, t, a = 'middle', more = `fill="${soft}"`) => `<text ${F} font-size="${fs}" text-anchor="${a}" x="${r1(x)}" y="${r1(y)}" ${more}>${esc(t)}</text>`, halo = `fill="${ink}" font-weight="600" stroke="#fff" stroke-width="4" paint-order="stroke" stroke-linejoin="round"`;
+  const line = (d, c, w, dash = '') => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="${dash}"/>`, right = W - m.r, yB = H - m.b;
+  const X = ticks(s.x0, s.x1, Math.max(3, Math.round((W - m.l) / 95))), Y = ticks(s.y0, s.y1, Math.max(3, Math.round(H / 75)));
+  if (paper) m.l = Math.max(m.l, 38 + Math.max(...Y.map(v => o.num(v).length)) * fs * .56);
+  // Names: the inflections above and to the left of their points, the curves at their right end; one that would cover another is left out (the key has them all).
+  const kept = [], tag = (x, y, t, a) => { const w = t.length * fs * .58, l = a === 'end' ? x - w : x; if (l < m.l || l + w > W || kept.some(c => l < c.l + c.w + 4 && c.l < l + w + 4 && Math.abs(c.y - y) < fs + 2)) return ''; kept.push({ l, w, y }); return T(x, y, t, a, halo); };
+  const marks = o.marks.map(q => { const x = s.sx(q.x), y = s.sy(q.y); return { dot: `<circle cx="${r1(x)}" cy="${r1(y)}" r="5" fill="${RED}" stroke="#fff" stroke-width="2"/>`, name: tag(x - 10, y - 8, q.label, 'end') || tag(x + 11, y + fs + 4, q.label, 'start') }; });
+  const total = s.sy(o.main(o.hi)), ends = o.parts.map((c, i) => { const y = s.sy(c.f(o.hi)); return !Number.isFinite(y) || (y - 8 > total - 4 && y - 8 - fs < total + 4) ? '' : tag(s.sx(o.hi), y - 8, o.ends[i], 'end'); }).join('');
+  const leg = rows.map((L, i) => { let at = m.l; const y = 24 + 28 * i; return L.map(c => { const x = at; at += wide(c, fs); return line(`M${r1(x)} ${y}h32`, c.color, 2.4, c.dash) + T(x + 40, y + 5.5, c.name, 'start'); }).join(''); }).join(''), id = paper ? 'pp' : 'pc';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" ${paper ? `width="${W}" height="${H}" ` : ''}viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label)}"><defs><clipPath id="${id}"><rect x="${m.l}" y="${m.t - 8}" width="${right - m.l}" height="${yB - m.t + 8}"/></clipPath></defs>${paper ? `<rect width="${W}" height="${H}" fill="#fff"/>` : ''}
+${Y.map(v => `${paper ? `<path d="M${m.l} ${r1(s.sy(v))}h-6" stroke="#000" stroke-width="1.2"/>` : `<path d="M${m.l} ${r1(s.sy(v))}H${right}" stroke="#e3e7eb"/>`}${T(m.l - 10, s.sy(v) + fs * .35, o.num(v), 'end')}`).join('')}${X.map(v => `<path d="M${r1(s.sx(v))} ${yB}v5" stroke="${ink}"/>${T(s.sx(v), yB + fs + 8, o.num(v))}`).join('')}<path d="M${m.l} ${r1(s.sy(0))}H${right}" stroke="#8a96a3"/><path d="M${m.l} ${yB}H${right}${paper ? `M${m.l} ${m.t}V${yB}` : ''}" stroke="${ink}" stroke-width="${paper ? 1.3 : 1}" fill="none"/>
+${o.points.map(p => `<circle cx="${r1(s.sx(p[0]))}" cy="${r1(s.sy(p[1]))}" r="${o.points.length > 150 ? 2 : 3.2}" fill="#fff" stroke="#6d7a87" stroke-width="1.2"/>`).join('')}<g clip-path="url(#${id})">${o.cmp.map(c => line(path(c.f, s), c.color, 2, c.dash)).join('')}<g class="reveal">${line(path(o.main, s), RED, 2.75)}</g>${o.parts.map(c => line(path(c.f, s), c.color, 2.4, c.dash)).join('')}</g>${marks.map(q => q.dot).join('')}${marks.map(q => q.name).join('')}${ends}
+${paper ? T(24, (m.t + yB) / 2, o.yName, 'middle', `fill="#000" transform="rotate(-90 24 ${r1((m.t + yB) / 2)})"`) + T((m.l + right) / 2, H - 12, o.xName) : `<text class="c-name" x="${m.l}" y="14">${esc(o.yName)}</text><text class="c-name" text-anchor="end" x="${right}" y="${H - 6}">${esc(o.xName)}</text>`}${leg}<g class="cross"></g>${paper ? '' : `<rect class="c-hit" x="${m.l}" y="${m.t}" width="${right - m.l}" height="${yB - m.t}"/>`}</svg>`;
+  return { s, m, yB, svg };
 }
 export function residChart(o) {
   const { W, H } = o, m = { l: 66, r: 16, t: 14, b: 30 }, s = scales(o.points, [], W, H, m), M = Math.max(...o.points.map(p => Math.abs(p[1]))) * 1.12 || 1;
