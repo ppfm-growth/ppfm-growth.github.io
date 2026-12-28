@@ -11,10 +11,10 @@ import { number as parse, rewrite, pasted, cells } from './parse.js';
 
 const $ = s => document.querySelector(s), MAX = 1000, MIN = 7, KEY = 'ppfm-data', MAXY = 40, MAXG = 10; // rows, points for a fit, columns of y and treatments
 const CMP = [{ color: '#15202b', dash: '9 6' }, { color: '#6d7a87', dash: '2 6' }];
-const S = { lang: 'pt', rows: [], x: '', names: [''], on: 0, all: false, at: 0, groups: [], sel: null, cmp: [], res: null, points: [], state: 'empty', done: 0, bad: 0, over: false, view: 'forces', q: 'force', mass: 'n', lo: null, hi: null, cut: null, zoom: null, pts: {}, split: false, more: false, gen: null,
+const S = { lang: 'pt', rows: [], x: '', names: [''], on: 0, all: true, at: 0, groups: [], sel: null, cmp: [], res: null, points: [], state: 'empty', done: 0, bad: 0, over: false, view: 'forces', q: 'force', mass: 'n', lo: null, hi: null, cut: null, zoom: null, pts: {}, split: false, more: false, gen: null,
   sums: [], pair: ['go', '', ''], tried: null, want: null, raw: null, fitted: null, note: '', found: null }; // sums of curves: those in the list, the curves in the boxes (the 2nd and the 3rd may be empty), the last one tried, the one to open when ready; every fit and the points they are from; the search for the best sum (the one it suggests, the best of two, the best of three and how many of each were tried)
 const t = () => UI[S.lang], li = () => LANGS.indexOf(S.lang), name = id => TEXT[id].n[li()];
-// Each column of y is a treatment; columns with the same name are repeated plots of it. on: a column of the treatment analysed; all: every treatment on one chart, in its place; at: the last one the person was in.
+// Each column of y is a treatment; columns with the same name are repeated plots of it. on: a column of the treatment analysed; all: every treatment on one chart, in its place, as the page opens; at: the last one the person was in.
 const label = j => S.names[j].trim() || (S.names.length > 1 ? `y${j + 1}` : 'y'), many = () => S.groups.length > 1, over = () => S.all && many(), blank = () => Array(S.names.length + 1).fill('');
 const axis = k => k === 'y' ? label(S.on) : S[k].trim() || k, locale = () => ({ pt: 'pt-BR', en: 'en-US', es: 'es' })[S.lang];
 
@@ -64,12 +64,12 @@ function changed(delay = 200, fresh = false) {
   read(); count(); tint(); clearTimeout(timer); keep();
   timer = setTimeout(() => { if (!fresh && S.names.length > 1 && S.fitted === S.points && S.state === 'ok' && !fitting) { render(); together(); } else run(); }, delay);
 }
-function keep() { try { localStorage.setItem(KEY, JSON.stringify({ l: S.lang, x: S.x, y: S.names.length > 1 ? S.names : S.names[0], o: S.on, a: S.all, g: S.gen, s: S.sums, rows: S.rows.filter(r => r.some(c => c.trim())) })); } catch { /* private mode: the data stay on the page only */ } }
+function keep() { try { localStorage.setItem(KEY, JSON.stringify({ l: S.lang, x: S.x, y: S.names.length > 1 ? S.names : S.names[0], o: S.on, i: S.all ? undefined : 1, g: S.gen, s: S.sums, rows: S.rows.filter(r => r.some(c => c.trim())) })); } catch { /* private mode: the data stay on the page only */ } }
 const snap = () => [S.rows.map(r => r.slice()), S.x, S.names.slice(), S.gen, S.sums, S.on, S.all];
-function load(rows, x = '', y = '', g = null, sums = [], on = 0, all = false) { // y: the name of the column, or the list of them
+function load(rows, x = '', y = '', g = null, sums = [], on = 0, all = true) { // y: the name of the column, or the list of them
   S.sums = [...new Set([...sums, g])].filter(id => BY_ID[id]?.sum); S.tried = S.sums.at(-1) ?? null; S.want = S.found = null; S.note = '';
   S.gen = TEXT[g] || g === 'sim' ? g : null; source = null; $('#ungen').hidden = true;
-  S.names = [y].flat().slice(0, MAXY).map(n => String(n ?? '')); if (!S.names.length) S.names = ['']; S.on = S.names[on] === undefined ? 0 : +on; S.at = S.on; S.all = !!all; compared?.reset();
+  S.names = [y].flat().slice(0, MAXY).map(n => String(n ?? '')); if (!S.names.length) S.names = ['']; S.on = S.names[on] === undefined ? 0 : +on; S.at = S.on; S.all = all; compared?.reset();
   S.over = rows.length > MAX; S.rows = rows.slice(0, MAX).map(r => blank().map((_, j) => String(r[j] ?? ''))); S.x = x; S.sel = null; S.cmp = []; S.lo = S.hi = S.cut = S.zoom = null; S.pts = {}; S.split = false;
   $('#xname').value = x; drawHead(); drawRows(); changed(0, true);
 }
@@ -132,7 +132,7 @@ function together() { // after the result of the treatment on the page; the sums
   const go = m => { compared = m; if (many()) m.show({ el: $('#compare'), lang: S.lang, X: axis('x'), Y: t().y, sim: S.gen === 'sim', groups: S.groups.map((g, i) => ({ ...g, ...SERIES[i], plots: g.cols.map(j => points([j])).filter(p => p.length) })), sums: S.sums, fits, name, fmt, plain, fixed, pct, pval, num: tick, number, cellText, place, save: SAVE, over: () => over() ? $('.over') : null, done: () => { saves(); later(); } }); };
   compared ? go(compared) : import('./compare.js').then(go);
 }
-const each = () => many() ? `<div class="each"><h2>${t().each}</h2><div class="seg" role="group" aria-label="${t().each}">${S.groups.map((g, i) => `<button type="button" data-on="${i}" aria-pressed="${!S.all && g.cols.includes(S.on)}"><i style="background:${SERIES[i].color}"></i>${esc(g.name)}</button>`).join('')}<button type="button" data-all="1" aria-pressed="${S.all}">${t().all}</button></div></div><div class="over"></div>` : '';
+const each = () => many() ? `<div class="each"><h2>${t().each}</h2><div class="seg" role="group" aria-label="${t().each}"><button type="button" data-all="1" aria-pressed="${S.all}">${t().all}</button>${S.groups.map((g, i) => `<button type="button" data-on="${i}" aria-pressed="${!S.all && g.cols.includes(S.on)}"><i style="background:${SERIES[i].color}"></i>${esc(g.name)}</button>`).join('')}</div></div><div class="over"></div>` : '';
 const saves = () => { $('#dl').disabled = over() ? !compared?.drawn() : S.state !== 'ok' && !(S.state === 'busy' && S.res); };
 function overlaid(yes) { // all the treatments on one chart, or back to one of them; what is out of view stays in the page and is drawn again for its width
   S.all = yes; $('#one').classList.toggle('all', over()); document.querySelectorAll('.each button').forEach(b => b.setAttribute('aria-pressed', b.dataset.all ? yes : !yes && S.groups[b.dataset.on].cols.includes(S.on)));
@@ -384,7 +384,7 @@ function csv() {
 const b64 = { enc: s => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), dec: s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))) };
 const ACTIONS = {
   png: () => savePng(figure(), `${file()}.png`), svg: () => save(new Blob([figure()], { type: 'image/svg+xml' }), `${file()}.svg`), csv: () => save(new Blob([csv()], { type: 'text/csv;charset=utf-8' }), over() || showing() ? `${file()}.csv` : 'ppfm.csv'), print: () => window.print(),
-  link: () => copy(`${location.origin}${location.pathname}?lang=${S.lang}#d=${b64.enc(JSON.stringify({ x: S.x, y: S.names.length > 1 ? S.names : S.names[0], g: S.gen ?? undefined, s: S.sums.length ? S.sums : undefined, ...(S.names.length > 1 ? { o: S.on, a: S.all ? 1 : undefined, r: S.rows.map(r => r.map(c => Number.isFinite(number(c)) ? number(c) : null)).filter(r => r.some(c => c !== null)) } : { p: S.points.flat() }) }))}`),
+  link: () => copy(`${location.origin}${location.pathname}?lang=${S.lang}#d=${b64.enc(JSON.stringify({ x: S.x, y: S.names.length > 1 ? S.names : S.names[0], g: S.gen ?? undefined, s: S.sums.length ? S.sums : undefined, ...(S.names.length > 1 ? { o: S.on, i: S.all ? undefined : 1, r: S.rows.map(r => r.map(c => Number.isFinite(number(c)) ? number(c) : null)).filter(r => r.some(c => c !== null)) } : { p: S.points.flat() }) }))}`),
 };
 
 /* language and events */
@@ -453,7 +453,7 @@ document.querySelector('.grid').addEventListener('paste', e => {
   const r = +(e.target.dataset.r ?? 0), wide = g.some(q => q.length > 1), text = v => !!v && Number.isNaN(number(v)), first = g[0]; let c = +(e.target.dataset.c ?? (e.target.dataset.y === undefined ? 0 : +e.target.dataset.y + 1));
   if (wide && c < 2) c = 0; // the whole table; from the 2nd y on, the columns go where they are pasted
   const names = g.length > 1 && (first.every(text) || (first.length > 2 && (text(first[0]) || (!first[0] && first.some(text))))) ? g.shift() : null; // treatments may be named by numbers, such as doses
-  if (wide && !c && r === 0) { S.rows = []; S.names = ['']; S.on = S.at = 0; S.all = false; S.gen = source = S.sel = S.lo = S.hi = S.cut = S.zoom = S.tried = S.want = S.found = null; S.cmp = []; S.sums = []; S.note = ''; S.pts = {}; S.split = false; $('#ungen').hidden = true; compared?.reset(); } // a full paste at the top replaces what was there
+  if (wide && !c && r === 0) { S.rows = []; S.names = ['']; S.on = S.at = 0; S.all = true; S.gen = source = S.sel = S.lo = S.hi = S.cut = S.zoom = S.tried = S.want = S.found = null; S.cmp = []; S.sums = []; S.note = ''; S.pts = {}; S.split = false; $('#ungen').hidden = true; compared?.reset(); } // a full paste at the top replaces what was there
   const width = Math.max(...g.map(q => q.reduce((n, v, j) => v ? j + 1 : n, 1)), wide ? 2 : 1), K = Math.min(MAXY, Math.max(S.names.length, c + width - 1)); S.over = r + g.length > MAX || (c + width - 1 > MAXY && 'y');
   while (S.names.length < K) S.names.push(''); S.rows.forEach(q => { while (q.length <= K) q.push(''); });
   if (names) { if (!c) S.x = names[0]; for (let j = Math.max(1, c); j <= K && j < c + width; j++) S.names[j - 1] = names[j - c] || (j > Math.max(1, c) ? S.names[j - 2] : ''); $('#xname').value = S.x; } // a blank name after another one: cells merged in Excel over the plots of a treatment
@@ -499,7 +499,7 @@ const ask = new URLSearchParams(location.search).get('lang') ?? saved('ppfm-lang
 setLang(LANGS.includes(ask) ? ask : 'en', false);
 let start = null;
 try {
-  if (location.hash.startsWith('#d=')) { const d = JSON.parse(b64.dec(location.hash.slice(3))), p = d.p?.map(Number), y = Array.isArray(d.y) ? d.y : String(d.y ?? ''), R = d.r ? d.r.map(r => r.map(v => v === null ? '' : Number(v))) : p.every(Number.isFinite) && Array.from({ length: p.length / 2 }, (_, i) => [p[2 * i], p[2 * i + 1]]); if (R && !R.flat().some(Number.isNaN)) start = [R.map(r => r.map(cellText)), String(d.x ?? ''), y, d.g, d.s, d.o, d.a]; history.replaceState(null, '', location.pathname + location.search); }
-  else { const d = JSON.parse(saved(KEY)); if (d?.rows?.length) start = [d.rows.map(r => r.map(c => rewrite(String(c ?? ''), d.l === 'en', en()))), d.x, d.y, d.g, d.s, d.o, d.a]; }
+  if (location.hash.startsWith('#d=')) { const d = JSON.parse(b64.dec(location.hash.slice(3))), p = d.p?.map(Number), y = Array.isArray(d.y) ? d.y : String(d.y ?? ''), R = d.r ? d.r.map(r => r.map(v => v === null ? '' : Number(v))) : p.every(Number.isFinite) && Array.from({ length: p.length / 2 }, (_, i) => [p[2 * i], p[2 * i + 1]]); if (R && !R.flat().some(Number.isNaN)) start = [R.map(r => r.map(cellText)), String(d.x ?? ''), y, d.g, d.s, d.o, !d.i]; history.replaceState(null, '', location.pathname + location.search); }
+  else { const d = JSON.parse(saved(KEY)); if (d?.rows?.length) start = [d.rows.map(r => r.map(c => rewrite(String(c ?? ''), d.l === 'en', en()))), d.x, d.y, d.g, d.s, d.o, !d.i]; }
 } catch { /* broken link or storage: open the example */ }
 if (start) load(...start); else { $('#examples').value = '0'; openExample(0); }
