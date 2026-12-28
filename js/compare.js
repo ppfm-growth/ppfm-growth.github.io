@@ -4,6 +4,7 @@ import { MODELS, BY_ID } from '../engine/models.js';
 import { forces } from '../engine/forces.js';
 import { actionError, plots, compare, interval } from '../engine/compare.js';
 import { actionsChart, esc } from './chart.js';
+import { FORCE } from './text.js';
 
 const REFS = ['CASSIANO, R. P. O que há de novo para aferir o processo de crescimento? 2023. Tese (Doutorado), Universidade Estadual Paulista, Araçatuba, 2023.', 'WELCH, B. L. On the comparison of several mean values: an alternative approach. Biometrika, v. 38, n. 3/4, p. 330-336, 1951.', 'HOLM, S. A simple sequentially rejective multiple test procedure. Scandinavian Journal of Statistics, v. 6, n. 2, p. 65-70, 1979.'];
 const TEXT = {
@@ -21,6 +22,7 @@ const TEXT = {
     left: l => `Sem pontos suficientes para a comparação: ${l}.`, warn: l => `Há aviso no ajuste deste modelo em: ${l}. Interprete com cautela.`,
     how: 'Como a comparação é feita', rep: 'O mesmo modelo é ajustado a cada repetição, e cada uma fornece a sua ação. A ação do tratamento é a média das repetições, e o erro-padrão vem da variação entre elas. A curva do gráfico é a média das curvas das repetições.', one: 'O mesmo modelo é ajustado aos pontos de cada tratamento. O erro-padrão da ação é obtido a partir da matriz de covariâncias dos parâmetros (método delta).', welch: 'O teste de Welch compara as ações sem supor variâncias iguais entre os tratamentos. As diferenças entre os pares são testadas pelo t de Welch, com o ajuste de Holm para comparações múltiplas.', choice: 'No modo automático, é usado o modelo com a menor soma de AICc entre os que se ajustam a todos os tratamentos.', refs: 'Referências',
     png: 'Gráfico em PNG', csv: 'Tabela para Excel', file: 'ppfm-comparacao-das-acoes',
+    over: { h: 'Tratamentos sobrepostos', d: m => `As curvas são do modelo ${m}, o mesmo para todos. Para usar outro, altere Modelo para todos, na comparação acima.`, what: 'O que mostrar', y: 'Curva de crescimento', pts: 'Os pontos são os dados, e as linhas são as curvas estimadas.', mean: 'Cada linha é a média das curvas das repetições.', few: l => `Sem curva, por falta de pontos suficientes: ${l}.`, label: n => `${n} de todos os tratamentos, no mesmo gráfico`, file: 'ppfm-tratamentos-sobrepostos', data: 'Dados' },
   },
   en: {
     h: 'Comparison of actions', sim: 'Data simulated from the curves of Cassiano (2023), for demonstration.', simn: 'Simulated data', busy: 'Fitting the curves of each treatment', fail: 'The calculation of the comparison did not finish. Reload the page.',
@@ -36,6 +38,7 @@ const TEXT = {
     left: l => `Without enough points for the comparison: ${l}.`, warn: l => `There is a warning about the fit of this model in: ${l}. Interpret with caution.`,
     how: 'How the comparison is made', rep: 'The same model is fitted to each replicate, and each one gives its own action. The action of the treatment is the mean of the replicates, and the standard error comes from the variation between them. The curve on the chart is the mean of the curves of the replicates.', one: 'The same model is fitted to the points of each treatment. The standard error of the action is obtained from the covariance matrix of the parameters (delta method).', welch: "Welch's test compares the actions without assuming equal variances between treatments. The differences between pairs are tested by Welch's t, with Holm's adjustment for multiple comparisons.", choice: 'In automatic mode, the model used is the one with the lowest sum of AICc among those that fit all the treatments.', refs: 'References',
     png: 'Chart as PNG', csv: 'Table for Excel', file: 'ppfm-comparison-of-actions',
+    over: { h: 'Treatments overlaid', d: m => `The curves are those of the ${m} model, the same for all. To use another one, change Model for all, in the comparison above.`, what: 'What to show', y: 'Growth curve', pts: 'The points are the data, and the lines are the estimated curves.', mean: 'Each line is the mean of the curves of the replicates.', few: l => `No curve, for lack of enough points: ${l}.`, label: n => `${n} of all the treatments, on the same chart`, file: 'ppfm-treatments-overlaid', data: 'Data' },
   },
   es: {
     h: 'Comparación de las acciones', sim: 'Datos simulados a partir de las curvas de Cassiano (2023), para demostración.', simn: 'Datos simulados', busy: 'Ajustando las curvas de cada tratamiento', fail: 'El cálculo de la comparación no terminó. Recargue la página.',
@@ -51,11 +54,12 @@ const TEXT = {
     left: l => `Sin puntos suficientes para la comparación: ${l}.`, warn: l => `Hay un aviso en el ajuste de este modelo en: ${l}. Interprete con cautela.`,
     how: 'Cómo se hace la comparación', rep: 'El mismo modelo se ajusta a cada repetición, y cada una proporciona su acción. La acción del tratamiento es la media de las repeticiones, y el error estándar proviene de la variación entre ellas. La curva del gráfico es la media de las curvas de las repeticiones.', one: 'El mismo modelo se ajusta a los puntos de cada tratamiento. El error estándar de la acción se obtiene a partir de la matriz de covarianzas de los parámetros (método delta).', welch: 'La prueba de Welch compara las acciones sin suponer varianzas iguales entre los tratamientos. Las diferencias entre los pares se prueban con la t de Welch, con el ajuste de Holm para comparaciones múltiples.', choice: 'En el modo automático, se usa el modelo con la menor suma de AICc entre los que se ajustan a todos los tratamientos.', refs: 'Referencias',
     png: 'Gráfico en PNG', csv: 'Tabla para Excel', file: 'ppfm-comparacion-de-las-acciones',
+    over: { h: 'Tratamientos superpuestos', d: m => `Las curvas son del modelo ${m}, el mismo para todos. Para usar otro, cambie Modelo para todos, en la comparación de arriba.`, what: 'Qué mostrar', y: 'Curva de crecimiento', pts: 'Los puntos son los datos, y las líneas son las curvas estimadas.', mean: 'Cada línea es la media de las curvas de las repeticiones.', few: l => `Sin curva, por falta de puntos suficientes: ${l}.`, label: n => `${n} de todos los tratamientos, en el mismo gráfico`, file: 'ppfm-tratamientos-superpuestos', data: 'Datos' },
   },
 };
 
 const C = { model: null, lo: null, hi: null }; // what the person chose; null: automatic
-let h, job = 0, crew = [], R = null, note = '', ready = false; // R: the last comparison; ready: the frame of the section is on the page
+let h, job = 0, crew = [], R = null, note = '', said = '', shown = 'y', ready = false; // R: the last comparison; said: why there is none; shown: the quantity in the chart of all the treatments; ready: the frame of the section is on the page
 export const reset = () => { C.model = C.lo = C.hi = null; };
 export function hide() { job++; R = null; ready = false; if (h) { h.el.hidden = true; h.el.innerHTML = ''; } }
 const T = () => TEXT[h.lang], $ = s => h.el.querySelector(s), list = L => L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + T().and + L.at(-1);
@@ -88,16 +92,16 @@ export async function show(host) {
       auto = null; for (const q of able) { if (await holds(q)) { auto = q; break; } if (mine !== job) return; }
       if (mine !== job) return; if (!auto || (id && !await holds(id))) { rep = false; auto = able[0]; } if (mine !== job) return;
     }
-    R = { use, left, able, auto, id: id ?? auto, rep, partial: !rep && use.some(g => g.plots.length > 1) }; measure(); draw();
+    R = { use, left, few: h.groups.filter(g => !use.includes(g)), able, auto, id: id ?? auto, rep, partial: !rep && use.some(g => g.plots.length > 1) }; measure(); draw();
   } catch { if (mine === job) say(T().fail); } finally { if (mine === job) { h.el.classList.remove('busy'); h.done(); } }
 }
 const shared = () => [Math.max(...R.use.map(g => Math.min(...g.points.map(p => p[0])))), Math.min(...R.use.map(g => Math.max(...g.points.map(p => p[0]))))];
 const same = (a, b, L) => Math.abs(a - b) < 1e-7 * L;
 function measure() { // the actions over the range and the test between them
-  const [a, b] = shared(), lo = R.lo = C.lo ?? a, hi = R.hi = C.hi ?? b, m = BY_ID[R.id], N = 400; R.list = null; R.test = null; if (!(lo < hi)) return;
+  const [a, b] = shared(), lo = R.lo = C.lo ?? a, hi = R.hi = C.hi ?? b, m = BY_ID[R.id], N = 400; R.list = null; R.test = null; R.fits ??= R.use.map(g => (R.rep ? g.plots : [g.points]).map(P => fitted(R.id, P))); if (!(lo < hi)) return;
   const energy = p => Array.from({ length: N + 1 }, (_, i) => { const x = lo + (hi - lo) * i / N, [y, v] = m.j(x, p), k = y * v * Math.abs(v) / 2; return [x, Number.isFinite(k) ? k : null]; });
-  R.list = R.use.map(g => {
-    const sets = R.rep ? g.plots : [g.points], fits = sets.map(P => fitted(R.id, P)), F = fits.map(r => forces(m, r.p, lo, hi)), act = F.map(f => f?.action ?? NaN);
+  R.list = R.use.map((g, i) => {
+    const fits = R.fits[i], F = fits.map(r => forces(m, r.p, lo, hi)), act = F.map(f => f?.action ?? NaN);
     const S = R.rep ? plots(act) : { mean: act[0], se: actionError(m, fits[0], g.points, lo, hi), df: fits[0].df, n: 1 }, E = fits.map(r => energy(r.p)), P = E[0].map(([x], i) => { const v = E.map(e => e[i][1]); return [x, v.includes(null) ? null : v.reduce((s, k) => s + k, 0) / v.length]; });
     return { ...g, ...S, act, P, dot: F.length === 1 && F[0] ? [F[0].ke.x, F[0].ke.ke] : P.reduce((s, q) => q[1] !== null && !(q[1] <= s[1]) ? q : s, [lo, NaN]), care: fits.some(doubtful) };
   });
@@ -105,8 +109,8 @@ function measure() { // the actions over the range and the test between them
 }
 
 /* page */
-function frame() { h.el.innerHTML = `<p class="kicker">${T().h}</p><h1>${T().busy}</h1><div class="meter"><i style="transform:scaleX(0)"></i></div><div class="skel"><i style="height:420px"></i></div>`; ready = true; }
-function say(text) { R = null; ready = false; h.el.innerHTML = `<p class="kicker">${T().h}</p><p class="lead">${text}</p>`; }
+function frame() { h.el.innerHTML = `<p class="kicker">${T().h}</p><h1>${T().busy}</h1><div class="meter"><i style="transform:scaleX(0)"></i></div><div class="skel"><i style="height:420px"></i></div>`; ready = true; said = ''; overlay(); }
+function say(text) { R = null; ready = false; said = text; overlay(); h.el.innerHTML = `<p class="kicker">${T().h}</p><p class="lead">${text}</p>`; }
 const pt = p => { const s = h.pval(p); return s.startsWith('<') ? s : `= ${s}`; }, better = (a, b) => b.mean > 0 ? (a.mean / b.mean - 1) : null;
 function verdict() {
   const t = T(), L = [...R.list].sort((a, b) => b.mean - a.mean), q = R.test; if (!q) return [t.only, ''];
@@ -130,7 +134,7 @@ export function draw() {
   ${R.test ? pairs(t) : ''}
   <details class="how"><summary>${t.how}</summary><p>${R.rep ? t.rep : t.one} ${t.welch} ${t.choice}</p><div class="refs"><h3>${t.refs}</h3>${REFS.map(r => `<p>${r}</p>`).join('')}</div></details>
   ${finite ? `<p class="cout"><button type="button" class="btn ghost" id="c-png">${t.png}</button><button type="button" class="btn ghost" id="c-csv">${t.csv}</button></p>` : ''}`;
-  note = ''; if (finite) paint(); if (focus?.startsWith('c-')) ($(`#${focus}`) ?? $('#c-hi'))?.focus({ preventScroll: true });
+  note = ''; if (finite) paint($('.aplot'), R.list, drawing); overlay(); if (focus?.startsWith('c-')) ($(`#${focus}`) ?? $('#c-hi'))?.focus({ preventScroll: true });
   h.el.onclick = click; h.el.onchange = change; h.el.onkeydown = e => { if (e.key === 'Enter' && e.target.matches('#c-lo, #c-hi')) e.target.blur(); };
 }
 function pairs(t) { // the greater action first in each pair
@@ -139,15 +143,46 @@ function pairs(t) { // the greater action first in each pair
   return `<details class="pairs"${rows.length <= 6 ? ' open' : ''}><summary>${t.pairs}</summary>${body}</details>`;
 }
 const drawing = (W, H, paper) => actionsChart({ list: R.list, lo: R.lo, hi: R.hi, xName: h.X, yName: T().ke, num: h.num, label: T().chart, note: h.sim ? T().simn : '', W, H }, paper);
-function paint() {
-  const box = $('.aplot'), W = Math.max(320, Math.min(1100, box.clientWidth || 760)), H = Math.round(Math.max(300, Math.min(440, W * .5))), { svg, s, m } = drawing(W, H); box.innerHTML = svg + '<div class="tip"></div>';
+function paint(box, list, drawing) { // list: with the same values of x in every P
+  const W = Math.max(320, Math.min(1100, box.clientWidth || 760)), H = Math.round(Math.max(300, Math.min(440, W * .5))), { svg, s, m } = drawing(W, H); box.innerHTML = svg + '<div class="tip"></div>';
   const pic = box.querySelector('svg'), tip = box.querySelector('.tip'), cross = box.querySelector('.cross');
   pic.onpointerleave = () => { tip.classList.remove('on'); cross.innerHTML = ''; };
   pic.onpointermove = e => {
-    const b = pic.getBoundingClientRect(), k = b.width / W, x = s.x0 + ((e.clientX - b.left) / k - m.l) / (W - m.l - m.r) * (s.x1 - s.x0), N = R.list[0].P.length - 1, i = Math.max(0, Math.min(N, Math.round((x - R.lo) / (R.hi - R.lo) * N))), at = R.list[0].P[i][0], u = s.sx(at);
-    cross.innerHTML = `<line class="c-cross" x1="${u}" x2="${u}" y1="${m.t}" y2="${H - m.b}"/>` + R.list.map(q => q.P[i][1] === null ? '' : `<circle cx="${u}" cy="${s.sy(q.P[i][1])}" r="4.5" fill="#fff" stroke="${q.color}" stroke-width="2.5"/>`).join('');
-    tip.innerHTML = `${esc(h.X)}: <b>${h.fmt(at)}</b>${R.list.map(q => `<br><i style="background:${q.color}"></i>${esc(q.name)}: <b>${h.fmt(q.P[i][1])}</b>`).join('')}`; h.place(tip, u * k, (e.clientY - b.top), b);
+    const b = pic.getBoundingClientRect(), k = b.width / W, x = s.x0 + ((e.clientX - b.left) / k - m.l) / (W - m.l - m.r) * (s.x1 - s.x0), P = list[0].P, N = P.length - 1, i = Math.max(0, Math.min(N, Math.round((x - P[0][0]) / (P[N][0] - P[0][0]) * N))), at = P[i][0], u = s.sx(at), here = list.filter(q => q.P[i][1] !== null);
+    cross.innerHTML = `<line class="c-cross" x1="${u}" x2="${u}" y1="${m.t}" y2="${H - m.b}"/>` + here.map(q => `<circle cx="${u}" cy="${s.sy(q.P[i][1])}" r="4.5" fill="#fff" stroke="${q.color}" stroke-width="2.5"/>`).join('');
+    tip.innerHTML = `${esc(h.X)}: <b>${h.fmt(at)}</b>${here.map(q => `<br><i style="background:${q.color}"></i>${esc(q.name)}: <b>${h.fmt(q.P[i][1])}</b>`).join('')}`; h.place(tip, u * k, (e.clientY - b.top), b);
   };
+}
+
+/* all the treatments on one chart, in place of the analysis of one of them (h.over: where it goes, or null while one is analysed) */
+const QTY = ['y', 'v', 'a', 'g'], VALUE = { v: (m, x, p) => m.j(x, p)[1], a: (m, x, p) => m.j(x, p)[2], g: (m, x, p) => { const [, v, a] = m.j(x, p); return v * a; }, y: (m, x, p) => m.f(x, p) }; // g: growth force
+const qname = k => ({ y: T().over.y, v: FORCE[h.lang].v, a: FORCE[h.lang].a, g: FORCE[h.lang].gforce })[k];
+function layers(k) { // each curve over the range of its own data, or over the one the person chose for the comparison
+  const m = BY_ID[R.id], own = (C.lo !== null || C.hi !== null) && R.lo < R.hi, N = 400, ends = g => { const xs = g.points.map(p => p[0]); return own ? [R.lo, R.hi] : [Math.min(...xs), Math.max(...xs)]; };
+  const all = [...R.use, ...(k === 'y' ? R.few : [])], E = all.map(ends), lo = Math.min(...E.map(e => e[0])), hi = Math.max(...E.map(e => e[1])), eps = 1e-9 * (hi - lo), scale = k === 'y' ? [] : [0];
+  const list = all.map((g, i) => {
+    const [a, b] = E[i], fits = R.fits[i] ?? [], at = x => { if (!fits.length || x < a - eps || x > b + eps) return null; const v = fits.reduce((s, r) => s + VALUE[k](m, x, r.p), 0) / fits.length; return Number.isFinite(v) ? v : null; };
+    const P = Array.from({ length: N + 1 }, (_, j) => { const x = lo + (hi - lo) * j / N; return [x, at(x)]; }), pts = k === 'y' ? g.points.filter(p => p[0] >= a - eps && p[0] <= b + eps) : [];
+    const V = P.filter(p => p[1] !== null && (k === 'y' || p[0] > a + .02 * (b - a))).map(p => p[1]); scale.push(...V, ...pts.map(p => p[1])); // some curves start with no limit to the velocity: the first stretch does not set the axis
+    return { ...g, P, pts, bare: !fits.length }; // bare: points only
+  });
+  return { list, lo, hi, scale };
+}
+const picture = (W, H, paper) => { const D = layers(shown); return actionsChart({ ...D, xName: h.X, yName: shown === 'y' ? h.Y : qname(shown), num: h.num, label: T().over.label(qname(shown)), note: h.sim ? T().simn : '', W, H }, paper); };
+export const drawn = () => !!R, overFile = () => T().over.file, overFigure = () => picture(1000, 620, true).svg;
+export function overRows() { // for Excel: the data and, along x, every quantity of each treatment
+  const D = QTY.map(k => [k, layers(k).list.filter(q => R.use.some(g => g.name === q.name))]), all = [...R.use, ...R.few];
+  return [[T().over.h, h.name(R.id)], [], [h.X, ...D.flatMap(([k, L]) => L.map(q => `${qname(k)}: ${q.name}`))], ...D[0][1][0].P.map(([x], i) => [x, ...D.flatMap(([, L]) => L.map(q => q.P[i][1]))]), [], [T().over.data], [T().treat, h.X, h.Y], ...all.flatMap(g => g.points.map(p => [g.name, ...p]))];
+}
+export function overlay() {
+  const el = h?.over(); if (!el) return; const t = T(), O = t.over;
+  if (!R) { el.innerHTML = `<h2>${O.h}</h2>${said ? `<p class="lead">${said}</p>` : '<div class="skel"><i style="height:420px"></i></div>'}`; return; }
+  const D = layers(shown), focus = document.activeElement?.dataset.ov;
+  el.innerHTML = `<h2>${O.h}</h2><p class="lead">${O.d(esc(h.name(R.id)))}</p><div class="seg" role="group" aria-label="${O.what}">${QTY.map(k => `<button type="button" data-ov="${k}" aria-pressed="${k === shown}">${qname(k)}</button>`).join('')}</div>
+  <div class="aplot"></div><ul class="legend">${D.list.map(q => `<li>${q.bare ? `<svg class="key" viewBox="0 0 28 10" aria-hidden="true"><circle cx="14" cy="5" r="4" fill="${q.color}"/></svg>` : swatch(q)}${esc(q.name)}</li>`).join('')}</ul><p class="small akey">${[shown === 'y' && O.pts, R.rep && O.mean, shown === 'y' && R.few.length && O.few(list(R.few.map(g => esc(g.name))))].filter(Boolean).join(' ')}</p>
+  <p class="cout"><button type="button" class="btn ghost" data-out="png">${t.png}</button><button type="button" class="btn ghost" data-out="csv">${t.csv}</button></p>`;
+  paint(el.querySelector('.aplot'), D.list, picture); if (focus) el.querySelector(`[data-ov="${focus}"]`)?.focus({ preventScroll: true });
+  el.onclick = e => { const { ov, out } = e.target.dataset; if (ov) { shown = ov; overlay(); } if (out === 'png') h.save.png(overFigure(), `${O.file}.png`); if (out === 'csv') h.save.csv(overRows(), `${O.file}.csv`); };
 }
 function click(e) {
   if (e.target.id === 'c-reset') { C.lo = C.hi = null; measure(); draw(); $('#c-lo').focus({ preventScroll: true }); }
