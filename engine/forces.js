@@ -1,9 +1,10 @@
 // Force analysis of a fitted curve, with the definitions and the grid of the PPFM workbook (3000 steps over the range).
-//   mass:  total m = y;  new m2 = y_i - y_(i-1);  existing m1 = m - m2
+//   mass:  total m = y;  new = velocity, the mass added per unit of x;  existing m1 = m - (y_i - y_(i-1))
 //   force = mass x acceleration. The one of the new mass is the "ontogenetic growth force", from which the points come:
 //   F1 maximum, Fi inflection (no force), F2 minimum, one set per growth phase; F3 end of the phase; F0 end of the lag;
 //   F4 end of the curve, close to the asymptote. F0 and the last F3 are where the third difference of that force peaks.
-// The new mass depends on the size of the step, and so does the growth force.
+//   The workbook takes as new mass the increase over one step, m2 = y_i - y_(i-1), so its growth force (here `gs`) grows with
+//   the step and with the range. Growth force = velocity x acceleration does not; times the step it gives the workbook's.
 //   action = integral of the kinetic energy over x, from the start of the range. It does not depend on the step.
 //   sum = the action as the workbook has it: the kinetic energy added over the grid, which grows with the number of steps.
 const N = 3000;
@@ -22,7 +23,7 @@ export function forces(m, p, lo, hi) {
   let sum = 0;
   const sign = v => v < 0 ? -1 : 1; // the energy is negative where the curve falls, in every model (the one-phase sheets of the workbook leave it positive)
   G.forEach((q, i) => {
-    q.dy = i ? q.y - G[i - 1].y : null; q.g = i ? q.y * q.a - G[i - 1].y * q.a : null; q.dec = q.v ? -q.a / q.v ** 2 : null;
+    q.dy = i ? q.y - G[i - 1].y : null; q.g = i ? q.v * q.a : null; q.gs = i ? q.dy * q.a : null; q.dec = q.v ? -q.a / q.v ** 2 : null;
     q.ke = q.v === null ? 0 : q.y * q.v ** 2 / 2 * sign(q.v); q.sum = sum += q.ke;
   });
   const energy = x => { const [y, v] = m.j(x, p); return y * v ** 2 / 2 * sign(v); };
@@ -40,8 +41,8 @@ export function forces(m, p, lo, hi) {
     const i = top('v'); if (i <= 1 || i >= N - 1 || !(G[i - 1].a > 0 && G[i + 1].a < 0)) return r; // fastest at an end or falling: no inflection to analyse
     if (sets[0].centre === null || m.id === 'gl' || m.id === 'r5') sets[0].centre = G[i].x; // these sheets take the row of the highest velocity
   } else if (sets[0].rise < 0) return r;
-  // d3 at i uses the force at i ... i + 3, as in the workbook
-  const third = (a, b) => { let j = -1, w = -Infinity; for (let i = Math.max(a, 1); i <= Math.min(b, N - 3); i++) { const d = G[i + 3].g - 3 * G[i + 2].g + 3 * G[i + 1].g - G[i].g; if (d > w) { w = d; j = i; } } return j; };
+  // third difference centred at i (the workbook uses the force at i ... i + 3, one and a half steps ahead)
+  const third = (a, b) => { let j = -1, w = -Infinity; for (let i = Math.max(a, 3); i <= Math.min(b, N - 2); i++) { const d = G[i + 2].g - 2 * G[i + 1].g + 2 * G[i - 1].g - G[i - 2].g; if (d > w) { w = d; j = i; } } return j; };
   const pt = (i, edge = false) => ({ i, x: G[i].x, y: G[i].y, v: G[i].v, a: G[i].a, g: G[i].g, edge });
   const out = []; let a = 0;
   for (let k = 0; k < sets.length; k++) {
@@ -76,14 +77,14 @@ export function forces(m, p, lo, hi) {
   return r;
 }
 
-// The mechanical quantities of the workbook for a mass: 'm' total, 'n' new, 'e' existing.
+// The mechanical quantities of the workbook for a mass: 'm' total, 'n' new (per unit of x), 'e' existing.
 //   d: distance, y less the first y; the impulse uses the x counted from zero
 export const QUANTITIES = ['force', 'momentum', 'energy', 'power', 'work', 'impulse'];
 export function quantity(r, k, mass = 'm') {
   const y0 = r.G[0].y;
   return r.G.map((q, i) => {
     if (!i || q.a === null) return [q.x, null];
-    const M = mass === 'm' ? q.y : mass === 'n' ? q.dy : q.y - q.dy;
+    const M = mass === 'm' ? q.y : mass === 'n' ? q.v : q.y - q.dy;
     return [q.x, M * { force: q.a, momentum: q.v, energy: q.v ** 2 / 2, power: q.a * q.v, work: q.a * (q.y - y0), impulse: q.a * q.x }[k]];
   });
 }

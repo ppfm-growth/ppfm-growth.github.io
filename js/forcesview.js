@@ -15,6 +15,7 @@ const stats = L => `<dl class="stats">${L.map(([k, v]) => `<div><dt>${k}</dt><dd
 export const bare = id => id.replace(/′/g, '');
 const star = q => q.edge ? ' *' : '', pr = k => '′'.repeat(k);
 const DIM = { force: 'ML/T²', momentum: 'ML/T', energy: 'ML²/T²', power: 'ML²/T³', work: 'ML²/T²', impulse: 'ML/T', dec: '1/L' };
+const DIMNEW = { force: 'ML/T³', momentum: 'ML/T²', energy: 'ML²/T³', power: 'ML²/T⁴', work: 'ML²/T³', impulse: 'ML/T²' }; // the new mass is a rate, M/T
 export const NAMES = [...QUANTITIES, 'dec'];
 const dims = s => s.replace(/([MLT])/g, '<i>$1</i>');
 const title = c => c.q === 'dec' ? c.T.q.dec : c.T.named[c.q]?.[c.mass] ?? `${c.T.q[c.q]}, ${c.T.massname.toLowerCase()} ${c.T.mass[c.mass].toLowerCase()}`;
@@ -27,7 +28,7 @@ export const lead = c => { // the sentence above the chart
 function points(c) {
   const { r, T, fmt, pct } = c, rows = []; let k = -1;
   for (const q of r.points) { if (r.multi && q.k !== k) { k = q.k; rows.push([T.nth[k]]); } rows.push([`${glyph(q.id, q.k)}<b>${q.id}</b> ${T[bare(q.id)]}${star(q)}`, fmt(q.x), fmt(q.y), bare(q.id) === 'Fi' && !r.multi ? '0' : fmt(q.g)]); }
-  return part(T.h.points, `<p class="small">${T.pointsd(3000)}</p>${table([T.point, esc(c.X), esc(c.Y), T.force], rows)}${r.points.some(q => q.edge) ? `<p class="small">${T.edge}</p>` : ''}<p class="small">${T.asym(fmt(r.asymptote), fmt(r.F4.y), pct(r.F4.y / r.asymptote))}</p>`);
+  return part(T.h.points, `<p class="small">${T.pointsd(esc(c.X), fmt(r.h))}</p>${table([T.point, esc(c.X), esc(c.Y), T.force], rows)}${r.points.some(q => q.edge) ? `<p class="small">${T.edge}</p>` : ''}<p class="small">${T.asym(fmt(r.asymptote), fmt(r.F4.y), pct(r.F4.y / r.asymptote))}</p>`);
 }
 const stageName = (c, q) => c.T.kind[q.kind] + (c.r.multi ? `, ${c.T.nth[q.k]}` : '');
 function stages(c) {
@@ -46,7 +47,7 @@ export function actionPart(c) { // redrawn when the cut moves
 export function mechPart(c) {
   const { r, T, fmt } = c, P = c.q === 'dec' ? null : quantity(r, c.q, c.mass).filter(p => p[1] !== null), hi = P?.reduce((a, b) => b[1] > a[1] ? b : a), lo = P?.reduce((a, b) => b[1] < a[1] ? b : a), at = p => `${fmt(p[1])}<span>${esc(c.X)} = ${fmt(p[0])}</span>`;
   const seg = (key, list, now, names, label) => `<div class="seg" role="group" aria-label="${label}">${list.map(k => `<button type="button" data-${key}="${k}" aria-pressed="${k === now}">${names[k]}</button>`).join('')}</div>`;
-  return `<div class="picks">${seg('q', NAMES, c.q, T.q, T.qname)}${c.q === 'dec' ? '' : `<div class="mass"><span>${T.massname}</span>${seg('mass', ['m', 'n', 'e'], c.mass, T.mass, T.massname)}</div>`}</div>${figure('mech', title(c), T.def[c.q])}${stats([...(P ? [[T.qmax, at(hi)], [T.qmin, at(lo)]] : []), [T.unit, `<span class="dim">${dims(DIM[c.q])}</span>`]])}`;
+  return `<div class="picks">${seg('q', NAMES, c.q, T.q, T.qname)}${c.q === 'dec' ? '' : `<div class="mass"><span>${T.massname}</span>${seg('mass', ['m', 'n', 'e'], c.mass, T.mass, T.massname)}</div>`}</div>${figure('mech', title(c), T.def[c.q])}${stats([...(P ? [[T.qmax, at(hi)], [T.qmin, at(lo)]] : []), [T.unit, `<span class="dim">${dims(c.mass === 'n' && DIMNEW[c.q] || DIM[c.q])}</span>`]])}`;
 }
 const chain = T => { const D = ['L', 'L/T', 'L/T²', 'ML/T²', 'ML²/T²', 'ML²/T'], by = ['÷ T', '÷ T', '× M', '× L', '× T']; return `<div class="chain"><h4>${T.chain}</h4><ol>${T.links.map((n, i) => `<li>${i ? `<span class="by">${dims(by[i - 1])}</span>` : ''}<span class="link-n"><b>${n}</b><span class="dim">${dims(D[i])}</span></span></li>`).join('')}</ol><p class="small">${T.chaind}</p></div>`; };
 
@@ -56,7 +57,7 @@ export function forcesPart(c) {
   return (r.sets ? points(c) + stages(c) + (r.multi ? '' : gains(c)) : '')
     + part(T.h.va, (c.cmp.length ? '<ul class="legend"></ul>' : '') + figure('v', T.v) + figure('a', T.a) + (rows ? table([T.point, X, Y, T.v, T.a], rows) : '') + stats([[T.vmax, fmt(r.multi || !r.sets ? r.fast.v : r.sets[0].Fi.v)], [T.vmean, fmt(r.mean)], ...(r.share ? [[T.share, pct(r.share)]] : [])]))
     + part(T.h.action, `<p class="small">${T.actiond(X)}</p>${figure('ke', T.ke)}<label class="cut" for="cut"><span>${T.cut(X)} <output id="cut-x">${fmt(c.cut)}</output></span><input type="range" id="cut" min="0" max="3000" step="10" value="${Math.round((c.cut - r.G[0].x) / r.h)}" aria-valuetext="${X} = ${fmt(c.cut).replace(/<[^>]+>/g, '')}"></label><div id="action">${actionPart(c)}</div>`)
-    + part(T.h.mech, `<p class="small">${T.mechd}</p><div id="mech">${mechPart(c)}</div>${chain(T)}`) + refs;
+    + part(T.h.mech, `<p class="small">${T.mechd(X)}</p><div id="mech">${mechPart(c)}</div>${chain(T)}`) + refs;
 }
 const PLAIN = { v: 'v', a: 'a', ke: 'ke' };
 const all = (c, r, id) => id === 'mech' && c.q !== 'dec' ? quantity(r, c.q, c.mass) : r.G.map(q => [q.x, q[id === 'mech' ? 'dec' : PLAIN[id]]]);
@@ -91,6 +92,6 @@ export function forceRows(c) { // for the CSV: everything on the page, then the 
   const A = actionTo(r, c.cut), num = v => Number.isFinite(v) ? v : null;
   out.push([T.vmax, r.multi || !r.sets ? r.fast.v : r.sets[0].Fi.v], [T.vmean, r.mean], ...(r.share ? [[T.share, r.share]] : []), [T.kemax, r.ke.ke, X, r.ke.x, Y, r.ke.y], [`${T.cut(X)} ${c.plain(c.cut)}`, num(A.action)], [T.action, num(r.action)], [T.asum, r.sum], ...(r.up && r.down ? [[T.plus, r.up], [T.minus, r.down]] : []), []);
   const cols = QUANTITIES.flatMap(q => ['m', 'n', 'e'].map(m => [T.named[q]?.[m] ?? `${T.q[q]} (${T.massname.toLowerCase()}: ${T.mass[m].toLowerCase()})`, quantity(r, q, m)]));
-  out.push([X, Y, T.v, T.a, T.q.dec, T.action, T.asum, ...cols.map(q => q[0])], ...r.G.map((q, i) => [q.x, q.y, q.v, q.a, q.dec, num(q.action), q.sum, ...cols.map(z => z[1][i][1])]));
+  out.push([X, Y, T.v, T.a, T.q.dec, T.action, T.asum, T.gstep, ...cols.map(q => q[0])], ...r.G.map((q, i) => [q.x, q.y, q.v, q.a, q.dec, num(q.action), q.sum, q.gs, ...cols.map(z => z[1][i][1])]));
   return out;
 }
