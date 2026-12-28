@@ -13,7 +13,7 @@ const TEXT = {
     few: 'Para comparar as ações, pelo menos dois tratamentos precisam ter 7 pontos ou mais, com 4 valores diferentes de x.', none: 'Nenhum modelo se ajusta a todos os tratamentos. Confira os dados ou acrescente medidas.', apart: X => `Os tratamentos não têm um intervalo de ${X} em comum. Informe o intervalo a comparar.`,
     two: (a, b) => `A ação de ${a} é maior que a de ${b}`, same2: (a, b) => `As ações de ${a} e ${b} não diferem estatisticamente`, more: 'As ações diferem entre os tratamentos', same: 'As ações dos tratamentos não diferem estatisticamente', only: 'Ação de cada tratamento',
     by: (d, p) => `A diferença é de ${d} (p ${p}).`, p: p => `Teste de Welch: p ${p}.`, top: a => `A maior ação é a de ${a}`, all: ', que difere de todos os demais.', but: l => `, que não difere de ${l}.`, some: 'Na comparação entre pares, porém, há tratamentos que diferem.', nopair: 'Na comparação entre pares, com o ajuste de Holm, nenhum par difere.', and: ' e ',
-    model: 'Modelo para todos', auto: m => `Automático (${m})`, range: 'Intervalo comparado', from: 'De', till: 'a', reset: 'Usar o intervalo em comum', beyond: 'Parte do intervalo está além dos dados de algum tratamento, onde a curva é uma extrapolação.', bad: 'O início do intervalo precisa ser menor que o fim.',
+    model: 'Modelo', each: 'Um para cada tratamento', eachd: l => `Modelo de cada tratamento: ${l}.`, eachh: 'Cada tratamento usa o modelo mais indicado para os seus pontos: o de menor AICc entre os ajustes sem aviso.', auto: m => `Automático (${m})`, range: 'Intervalo comparado', from: 'De', till: 'a', reset: 'Usar o intervalo em comum', beyond: 'Parte do intervalo está além dos dados de algum tratamento, onde a curva é uma extrapolação.', bad: 'O início do intervalo precisa ser menor que o fim.',
     ke: 'Energia cinética', chart: 'Energia cinética de cada tratamento. A área sob a curva é a ação.', key: 'A área sob cada curva é a ação do tratamento. O ponto marca a energia cinética máxima.',
     treat: 'Tratamento', n: 'Repetições', action: 'Ação', se: 'Erro-padrão', ci: 'Intervalo de 95%', part: '% da maior', max: 'Energia máxima', at: (X, x) => `em ${X} = ${x}`, letters: 'Ações seguidas da mesma letra não diferem a 5%.',
     pairs: 'Diferença entre os pares', pair: 'Par', dif: 'Diferença', difp: 'Diferença (%)', t: 't', df: 'GL', pv: 'p (Holm)', vs: 'menos', letter: 'Letra', test: 'Teste de Welch', f: 'F', df1: 'GL 1', df2: 'GL 2', p0: 'p',
@@ -22,14 +22,14 @@ const TEXT = {
     left: l => `Sem pontos suficientes para a comparação: ${l}.`, warn: l => `Há aviso no ajuste deste modelo em: ${l}. Interprete com cautela.`,
     how: 'Como a comparação é feita', rep: 'O mesmo modelo é ajustado a cada repetição, e cada uma fornece a sua ação. A ação do tratamento é a média das repetições, e o erro-padrão vem da variação entre elas. A curva do gráfico é a média das curvas das repetições.', one: 'O mesmo modelo é ajustado aos pontos de cada tratamento. O erro-padrão da ação é obtido a partir da matriz de covariâncias dos parâmetros (método delta).', welch: 'O teste de Welch compara as ações sem supor variâncias iguais entre os tratamentos. As diferenças entre os pares são testadas pelo t de Welch, com o ajuste de Holm para comparações múltiplas.', choice: 'No modo automático, é usado o modelo com a menor soma de AICc entre os que se ajustam a todos os tratamentos.', refs: 'Referências',
     png: 'Gráfico em PNG', csv: 'Tabela para Excel', file: 'ppfm-comparacao-das-acoes',
-    over: { h: 'Tratamentos sobrepostos', d: m => `As curvas são do modelo ${m}, o mesmo para todos. Para usar outro, altere Modelo para todos, na comparação acima.`, what: 'O que mostrar', y: 'Curva de crescimento', pts: 'Os pontos são os dados, e as linhas são as curvas estimadas.', mean: 'Cada linha é a média das curvas das repetições.', few: l => `Sem curva, por falta de pontos suficientes: ${l}.`, label: n => `${n} de todos os tratamentos, no mesmo gráfico`, file: 'ppfm-tratamentos-sobrepostos', data: 'Dados' },
+    over: { h: 'Tratamentos sobrepostos', d: m => `As curvas são do modelo ${m}, o mesmo para todos. Para usar outro, altere Modelo, na comparação acima.`, what: 'O que mostrar', y: 'Curva de crescimento', pts: 'Os pontos são os dados, e as linhas são as curvas estimadas.', mean: 'Cada linha é a média das curvas das repetições.', few: l => `Sem curva, por falta de pontos suficientes: ${l}.`, label: n => `${n} de todos os tratamentos, no mesmo gráfico`, file: 'ppfm-tratamentos-sobrepostos', data: 'Dados' },
   },
   en: {
     h: 'Comparison of actions', sim: 'Data simulated from the curves of Cassiano (2023), for demonstration.', simn: 'Simulated data', busy: 'Fitting the curves of each treatment', fail: 'The calculation of the comparison did not finish. Reload the page.',
     few: 'To compare actions, at least two treatments need 7 points or more, with 4 different values of x.', none: 'No model fits all the treatments. Check the data or add measurements.', apart: X => `The treatments have no range of ${X} in common. Enter the range to compare.`,
     two: (a, b) => `The action of ${a} is greater than that of ${b}`, same2: (a, b) => `The actions of ${a} and ${b} do not differ statistically`, more: 'The actions differ between treatments', same: 'The actions of the treatments do not differ statistically', only: 'Action of each treatment',
     by: (d, p) => `The difference is ${d} (p ${p}).`, p: p => `Welch's test: p ${p}.`, top: a => `The greatest action is that of ${a}`, all: ', which differs from all the others.', but: l => `, which does not differ from ${l}.`, some: 'In the comparison of pairs, however, some treatments differ.', nopair: "In the comparison of pairs, with Holm's adjustment, no pair differs.", and: ' and ',
-    model: 'Model for all', auto: m => `Automatic (${m})`, range: 'Range compared', from: 'From', till: 'to', reset: 'Use the range in common', beyond: 'Part of the range is beyond the data of some treatment, where the curve is an extrapolation.', bad: 'The start of the range must be lower than the end.',
+    model: 'Model', each: 'One for each treatment', eachd: l => `Model of each treatment: ${l}.`, eachh: 'Each treatment uses the model best suited to its own points: the one with the lowest AICc among the fits without a warning.', auto: m => `Automatic (${m})`, range: 'Range compared', from: 'From', till: 'to', reset: 'Use the range in common', beyond: 'Part of the range is beyond the data of some treatment, where the curve is an extrapolation.', bad: 'The start of the range must be lower than the end.',
     ke: 'Kinetic energy', chart: 'Kinetic energy of each treatment. The area under the curve is the action.', key: 'The area under each curve is the action of the treatment. The dot marks the maximum kinetic energy.',
     treat: 'Treatment', n: 'Replicates', action: 'Action', se: 'Standard error', ci: '95% interval', part: '% of the greatest', max: 'Maximum energy', at: (X, x) => `at ${X} = ${x}`, letters: 'Actions followed by the same letter do not differ at 5%.',
     pairs: 'Difference between pairs', pair: 'Pair', dif: 'Difference', difp: 'Difference (%)', t: 't', df: 'DF', pv: 'p (Holm)', vs: 'minus', letter: 'Letter', test: "Welch's test", f: 'F', df1: 'DF 1', df2: 'DF 2', p0: 'p',
@@ -38,14 +38,14 @@ const TEXT = {
     left: l => `Without enough points for the comparison: ${l}.`, warn: l => `There is a warning about the fit of this model in: ${l}. Interpret with caution.`,
     how: 'How the comparison is made', rep: 'The same model is fitted to each replicate, and each one gives its own action. The action of the treatment is the mean of the replicates, and the standard error comes from the variation between them. The curve on the chart is the mean of the curves of the replicates.', one: 'The same model is fitted to the points of each treatment. The standard error of the action is obtained from the covariance matrix of the parameters (delta method).', welch: "Welch's test compares the actions without assuming equal variances between treatments. The differences between pairs are tested by Welch's t, with Holm's adjustment for multiple comparisons.", choice: 'In automatic mode, the model used is the one with the lowest sum of AICc among those that fit all the treatments.', refs: 'References',
     png: 'Chart as PNG', csv: 'Table for Excel', file: 'ppfm-comparison-of-actions',
-    over: { h: 'Treatments overlaid', d: m => `The curves are those of the ${m} model, the same for all. To use another one, change Model for all, in the comparison above.`, what: 'What to show', y: 'Growth curve', pts: 'The points are the data, and the lines are the estimated curves.', mean: 'Each line is the mean of the curves of the replicates.', few: l => `No curve, for lack of enough points: ${l}.`, label: n => `${n} of all the treatments, on the same chart`, file: 'ppfm-treatments-overlaid', data: 'Data' },
+    over: { h: 'Treatments overlaid', d: m => `The curves are those of the ${m} model, the same for all. To use another one, change Model, in the comparison above.`, what: 'What to show', y: 'Growth curve', pts: 'The points are the data, and the lines are the estimated curves.', mean: 'Each line is the mean of the curves of the replicates.', few: l => `No curve, for lack of enough points: ${l}.`, label: n => `${n} of all the treatments, on the same chart`, file: 'ppfm-treatments-overlaid', data: 'Data' },
   },
   es: {
     h: 'Comparación de las acciones', sim: 'Datos simulados a partir de las curvas de Cassiano (2023), para demostración.', simn: 'Datos simulados', busy: 'Ajustando las curvas de cada tratamiento', fail: 'El cálculo de la comparación no terminó. Recargue la página.',
     few: 'Para comparar las acciones, al menos dos tratamientos deben tener 7 puntos o más, con 4 valores diferentes de x.', none: 'Ningún modelo se ajusta a todos los tratamientos. Revise los datos o agregue medidas.', apart: X => `Los tratamientos no tienen un intervalo de ${X} en común. Informe el intervalo que desea comparar.`,
     two: (a, b) => `La acción de ${a} es mayor que la de ${b}`, same2: (a, b) => `Las acciones de ${a} y ${b} no difieren estadísticamente`, more: 'Las acciones difieren entre los tratamientos', same: 'Las acciones de los tratamientos no difieren estadísticamente', only: 'Acción de cada tratamiento',
     by: (d, p) => `La diferencia es del ${d} (p ${p}).`, p: p => `Prueba de Welch: p ${p}.`, top: a => `La mayor acción es la de ${a}`, all: ', que difiere de todos los demás.', but: l => `, que no difiere de ${l}.`, some: 'En la comparación entre pares, sin embargo, hay tratamientos que difieren.', nopair: 'En la comparación entre pares, con el ajuste de Holm, ningún par difiere.', and: ' y ',
-    model: 'Modelo para todos', auto: m => `Automático (${m})`, range: 'Intervalo comparado', from: 'De', till: 'a', reset: 'Usar el intervalo en común', beyond: 'Parte del intervalo está más allá de los datos de algún tratamiento, donde la curva es una extrapolación.', bad: 'El inicio del intervalo debe ser menor que el fin.',
+    model: 'Modelo', each: 'Uno para cada tratamiento', eachd: l => `Modelo de cada tratamiento: ${l}.`, eachh: 'Cada tratamiento usa el modelo más indicado para sus puntos: el de menor AICc entre los ajustes sin aviso.', auto: m => `Automático (${m})`, range: 'Intervalo comparado', from: 'De', till: 'a', reset: 'Usar el intervalo en común', beyond: 'Parte del intervalo está más allá de los datos de algún tratamiento, donde la curva es una extrapolación.', bad: 'El inicio del intervalo debe ser menor que el fin.',
     ke: 'Energía cinética', chart: 'Energía cinética de cada tratamiento. El área bajo la curva es la acción.', key: 'El área bajo cada curva es la acción del tratamiento. El punto marca la energía cinética máxima.',
     treat: 'Tratamiento', n: 'Repeticiones', action: 'Acción', se: 'Error estándar', ci: 'Intervalo del 95%', part: '% de la mayor', max: 'Energía máxima', at: (X, x) => `en ${X} = ${x}`, letters: 'Las acciones seguidas de la misma letra no difieren al 5%.',
     pairs: 'Diferencia entre los pares', pair: 'Par', dif: 'Diferencia', difp: 'Diferencia (%)', t: 't', df: 'GL', pv: 'p (Holm)', vs: 'menos', letter: 'Letra', test: 'Prueba de Welch', f: 'F', df1: 'GL 1', df2: 'GL 2', p0: 'p',
@@ -54,11 +54,11 @@ const TEXT = {
     left: l => `Sin puntos suficientes para la comparación: ${l}.`, warn: l => `Hay un aviso en el ajuste de este modelo en: ${l}. Interprete con cautela.`,
     how: 'Cómo se hace la comparación', rep: 'El mismo modelo se ajusta a cada repetición, y cada una proporciona su acción. La acción del tratamiento es la media de las repeticiones, y el error estándar proviene de la variación entre ellas. La curva del gráfico es la media de las curvas de las repeticiones.', one: 'El mismo modelo se ajusta a los puntos de cada tratamiento. El error estándar de la acción se obtiene a partir de la matriz de covarianzas de los parámetros (método delta).', welch: 'La prueba de Welch compara las acciones sin suponer varianzas iguales entre los tratamientos. Las diferencias entre los pares se prueban con la t de Welch, con el ajuste de Holm para comparaciones múltiples.', choice: 'En el modo automático, se usa el modelo con la menor suma de AICc entre los que se ajustan a todos los tratamientos.', refs: 'Referencias',
     png: 'Gráfico en PNG', csv: 'Tabla para Excel', file: 'ppfm-comparacion-de-las-acciones',
-    over: { h: 'Tratamientos superpuestos', d: m => `Las curvas son del modelo ${m}, el mismo para todos. Para usar otro, cambie Modelo para todos, en la comparación de arriba.`, what: 'Qué mostrar', y: 'Curva de crecimiento', pts: 'Los puntos son los datos, y las líneas son las curvas estimadas.', mean: 'Cada línea es la media de las curvas de las repeticiones.', few: l => `Sin curva, por falta de puntos suficientes: ${l}.`, label: n => `${n} de todos los tratamientos, en el mismo gráfico`, file: 'ppfm-tratamientos-superpuestos', data: 'Datos' },
+    over: { h: 'Tratamientos superpuestos', d: m => `Las curvas son del modelo ${m}, el mismo para todos. Para usar otro, cambie Modelo, en la comparación de arriba.`, what: 'Qué mostrar', y: 'Curva de crecimiento', pts: 'Los puntos son los datos, y las líneas son las curvas estimadas.', mean: 'Cada línea es la media de las curvas de las repeticiones.', few: l => `Sin curva, por falta de puntos suficientes: ${l}.`, label: n => `${n} de todos los tratamientos, en el mismo gráfico`, file: 'ppfm-tratamientos-superpuestos', data: 'Datos' },
   },
 };
 
-const C = { model: null, lo: null, hi: null }; // what the person chose; null: automatic
+const EACH = 'each', C = { model: null, lo: null, hi: null }; // what the person chose; null: automatic. model: one for all the treatments, or EACH, the best of each one
 let h, job = 0, crew = [], R = null, note = '', said = '', shown = 'y', ready = false; // R: the last comparison; said: why there is none; shown: the quantity in the chart of all the treatments; ready: the frame of the section is on the page
 export const reset = () => { C.model = C.lo = C.hi = null; };
 export function hide() { job++; R = null; ready = false; if (h) { h.el.hidden = true; h.el.innerHTML = ''; } }
@@ -86,23 +86,35 @@ export async function show(host) {
     const sum = id => use.reduce((a, g) => a + fitted(id, g.points).aicc, 0), clean = id => use.every(g => !doubtful(fitted(id, g.points)));
     const able = ids.filter(id => use.every(g => fitted(id, g.points)?.aicc != null)).sort((a, b) => clean(b) - clean(a) || sum(a) - sum(b)); if (!able.length) return say(T().none);
     // With repeated plots in every treatment, the model has to fit each one of them; the best that does is the one used.
+    if (h.own) C.model ??= EACH; // the example of the paper opens with a model for each treatment; '' is the automatic one, chosen by the person
+    const own = C.model === EACH ? await models(use, ids, mine) : null; if (mine !== job) return;
     let auto = able[0], id = able.includes(C.model) ? C.model : null, rep = use.every(g => g.plots.length > 1); const each = use.flatMap(g => g.plots);
     if (rep) {
       const holds = async q => { await fitAll(each.map(P => [q, P]), mine); return each.every(P => fitted(q, P)); };
       auto = null; for (const q of able) { if (await holds(q)) { auto = q; break; } if (mine !== job) return; }
       if (mine !== job) return; if (!auto || (id && !await holds(id))) { rep = false; auto = able[0]; } if (mine !== job) return;
     }
-    R = { use, left, few: h.groups.filter(g => !use.includes(g)), able, auto, id: id ?? auto, rep, partial: !rep && use.some(g => g.plots.length > 1) }; measure(); draw();
+    if (own) rep = own.rep;
+    R = { use, left, few: h.groups.filter(g => !use.includes(g)), able, auto, ids: own?.ids ?? use.map(() => id ?? auto), own: !!own, rep, partial: !rep && use.some(g => g.plots.length > 1) }; measure(); draw();
   } catch { if (mine === job) say(T().fail); } finally { if (mine === job) { h.el.classList.remove('busy'); h.done(); } }
 }
+async function models(use, ids, mine) { // the best model of each treatment, the soundest first; with repeated plots, the best that fits each plot
+  const best = use.map(g => ids.filter(q => fitted(q, g.points)?.aicc != null).map(q => [q, fitted(q, g.points)]).sort(([, a], [, b]) => doubtful(a) - doubtful(b) || a.aicc - b.aicc).map(([q]) => q));
+  if (use.every(g => g.plots.length > 1)) {
+    const L = []; for (const [i, g] of use.entries()) for (const q of best[i]) { await fitAll(g.plots.map(P => [q, P]), mine); if (mine !== job) return null; if (g.plots.every(P => fitted(q, P))) { L[i] = q; break; } }
+    if (use.every((_, i) => L[i])) return { ids: L, rep: true };
+  }
+  return { ids: best.map(L => L[0]), rep: false };
+}
+const modelNames = () => R.own ? R.use.map((g, i) => `${g.name}, ${h.name(R.ids[i])}`).join('; ') : h.name(R.ids[0]);
 const shared = () => [Math.max(...R.use.map(g => Math.min(...g.points.map(p => p[0])))), Math.min(...R.use.map(g => Math.max(...g.points.map(p => p[0]))))];
 const same = (a, b, L) => Math.abs(a - b) < 1e-7 * L;
 function measure() { // the actions over the range and the test between them
-  const [a, b] = shared(), lo = R.lo = C.lo ?? a, hi = R.hi = C.hi ?? b, m = BY_ID[R.id], N = 400; R.list = null; R.test = null; R.fits ??= R.use.map(g => (R.rep ? g.plots : [g.points]).map(P => fitted(R.id, P))); if (!(lo < hi)) return;
-  const energy = p => Array.from({ length: N + 1 }, (_, i) => { const x = lo + (hi - lo) * i / N, [y, v] = m.j(x, p), k = y * v * Math.abs(v) / 2; return [x, Number.isFinite(k) ? k : null]; });
+  const [a, b] = shared(), lo = R.lo = C.lo ?? a, hi = R.hi = C.hi ?? b, N = 400; R.list = null; R.test = null; R.fits ??= R.use.map((g, i) => (R.rep ? g.plots : [g.points]).map(P => fitted(R.ids[i], P))); if (!(lo < hi)) return;
+  const energy = (m, p) => Array.from({ length: N + 1 }, (_, i) => { const x = lo + (hi - lo) * i / N, [y, v] = m.j(x, p), k = y * v * Math.abs(v) / 2; return [x, Number.isFinite(k) ? k : null]; });
   R.list = R.use.map((g, i) => {
-    const fits = R.fits[i], F = fits.map(r => forces(m, r.p, lo, hi)), act = F.map(f => f?.action ?? NaN);
-    const S = R.rep ? plots(act) : { mean: act[0], se: actionError(m, fits[0], g.points, lo, hi), df: fits[0].df, n: 1 }, E = fits.map(r => energy(r.p)), P = E[0].map(([x], i) => { const v = E.map(e => e[i][1]); return [x, v.includes(null) ? null : v.reduce((s, k) => s + k, 0) / v.length]; });
+    const m = BY_ID[R.ids[i]], fits = R.fits[i], F = fits.map(r => forces(m, r.p, lo, hi)), act = F.map(f => f?.action ?? NaN);
+    const S = R.rep ? plots(act) : { mean: act[0], se: actionError(m, fits[0], g.points, lo, hi), df: fits[0].df, n: 1 }, E = fits.map(r => energy(m, r.p)), P = E[0].map(([x], i) => { const v = E.map(e => e[i][1]); return [x, v.includes(null) ? null : v.reduce((s, k) => s + k, 0) / v.length]; });
     return { ...g, ...S, act, P, dot: F.length === 1 && F[0] ? [F[0].ke.x, F[0].ke.ke] : P.reduce((s, q) => q[1] !== null && !(q[1] <= s[1]) ? q : s, [lo, NaN]), care: fits.some(doubtful) };
   });
   R.test = compare(R.list); if (R.test) R.list.forEach((q, i) => { q.letter = R.test.letters[i]; }); R.top = Math.max(...R.list.map(q => q.mean));
@@ -125,14 +137,14 @@ export function draw() {
   const nums = R.list ? R.use.some(g => { const xs = g.points.map(p => p[0]); return R.lo < Math.min(...xs) - 1e-9 || R.hi > Math.max(...xs) + 1e-9; }) : false, value = v => esc(h.cellText(+v.toPrecision(8))), care = R.list?.filter(q => q.care).map(q => esc(q.name)) ?? [];
   const warn = [R.left.length && t.left(list(R.left.map(esc))), !R.list ? t.apart(X) : !finite ? t.infinite : !R.test ? t.nose : !R.rep ? (R.partial ? t.mixed : t.single) : '', care.length && t.warn(list(care))].filter(Boolean);
   ready = true;
-  h.el.innerHTML = `<p class="kicker">${t.h}</p><h1>${head}</h1>${lead || h.sim ? `<p class="lead">${lead}${h.sim ? ` <b>${t.sim}</b>` : ''}</p>` : ''}
-  <div class="cpick"><label class="field"><span>${t.model}</span><select id="c-model"><option value="">${esc(t.auto(h.name(R.auto)))}</option>${R.able.map(id => `<option value="${id}"${id === C.model ? ' selected' : ''}>${esc(h.name(id))}</option>`).join('')}</select></label>
-  <fieldset><legend>${t.range} (${X})</legend><div><label>${t.from} <input id="c-lo" inputmode="decimal" autocomplete="off" value="${value(R.lo)}"></label><label>${t.till} <input id="c-hi" inputmode="decimal" autocomplete="off" value="${value(R.hi)}"></label></div></fieldset>${own ? `<button type="button" class="link" id="c-reset">${t.reset}</button>` : ''}<p class="small" role="status">${note || (nums ? t.beyond : '')}</p></div>
+  h.el.innerHTML = `<p class="kicker">${t.h}</p><h1>${head}</h1>${lead || h.sim ? `<p class="lead">${lead}${h.sim ? ` <b>${t.sim}</b>` : ''}</p>` : ''}${h.from}
+  <div class="cpick"><label class="field"><span>${t.model}</span><select id="c-model"><option value="">${esc(t.auto(h.name(R.auto)))}</option><option value="${EACH}"${R.own ? ' selected' : ''}>${t.each}</option>${R.able.map(id => `<option value="${id}"${id === C.model ? ' selected' : ''}>${esc(h.name(id))}</option>`).join('')}</select></label>
+  <fieldset><legend>${t.range} (${X})</legend><div><label>${t.from} <input id="c-lo" inputmode="decimal" autocomplete="off" value="${value(R.lo)}"></label><label>${t.till} <input id="c-hi" inputmode="decimal" autocomplete="off" value="${value(R.hi)}"></label></div></fieldset>${own ? `<button type="button" class="link" id="c-reset">${t.reset}</button>` : ''}<p class="small" role="status">${note || (nums ? t.beyond : '')}</p></div>${R.own ? `<p class="small">${esc(t.eachd(modelNames()))}</p>` : ''}
   ${finite ? `<div class="aplot"></div><ul class="legend">${R.list.map(q => `<li>${swatch(q)}${esc(q.name)}</li>`).join('')}</ul><p class="small akey">${t.key}</p>` : ''}
   ${R.list && finite ? `<table class="t cmp"><thead><tr><th scope="col" class="l">${t.treat}</th>${R.rep ? `<th scope="col">${t.n}</th>` : ''}<th scope="col">${t.action}</th><th scope="col">${t.se}</th><th scope="col">${t.ci}</th><th scope="col">${t.part}</th><th scope="col">${t.max}</th></tr></thead><tbody>${R.list.map(q => { const [u, v] = interval(q); return `<tr><th scope="row" class="l">${swatch(q)}${esc(q.name)}</th>${R.rep ? cell(t.n, q.n) : ''}${cell(t.action, `<b>${h.fmt(q.mean)}</b>${q.letter ? ` <b class="let">${q.letter}</b>` : ''}`)}${cell(t.se, h.fmt(q.se, 3))}${cell(t.ci, Number.isFinite(u) ? `${h.fmt(u)} ; ${h.fmt(v)}` : '')}${cell(t.part, R.top > 0 ? h.pct(q.mean / R.top) : '')}${cell(t.max, `${h.fmt(q.dot[1])}<small>${t.at(X, h.fmt(q.dot[0]))}</small>`)}</tr>`; }).join('')}</tbody></table>${R.test ? `<p class="small">${t.letters}</p>` : ''}` : ''}
   ${warn.map(w => `<p class="warn">${w}</p>`).join('')}
   ${R.test ? pairs(t) : ''}
-  <details class="how"><summary>${t.how}</summary><p>${R.rep ? t.rep : t.one} ${t.welch} ${t.choice}</p><div class="refs"><h3>${t.refs}</h3>${REFS.map(r => `<p>${r}</p>`).join('')}</div></details>
+  <details class="how"><summary>${t.how}</summary><p>${R.own ? `${t.eachh} ${R.rep ? t.rep : t.one.slice(t.one.indexOf('. ') + 2)} ${t.welch}` : `${R.rep ? t.rep : t.one} ${t.welch} ${t.choice}`}</p><div class="refs"><h3>${t.refs}</h3>${REFS.map(r => `<p>${r}</p>`).join('')}</div></details>
   ${finite ? `<p class="cout"><button type="button" class="btn ghost" id="c-png">${t.png}</button><button type="button" class="btn ghost" id="c-csv">${t.csv}</button></p>` : ''}`;
   note = ''; if (finite) paint($('.aplot'), R.list, drawing); overlay(); if (focus?.startsWith('c-')) ($(`#${focus}`) ?? $('#c-hi'))?.focus({ preventScroll: true });
   h.el.onclick = click; h.el.onchange = change; h.el.onkeydown = e => { if (e.key === 'Enter' && e.target.matches('#c-lo, #c-hi')) e.target.blur(); };
@@ -158,10 +170,10 @@ function paint(box, list, drawing) { // list: with the same values of x in every
 const QTY = ['y', 'v', 'a', 'g'], VALUE = { v: (m, x, p) => m.j(x, p)[1], a: (m, x, p) => m.j(x, p)[2], g: (m, x, p) => { const [, v, a] = m.j(x, p); return v * a; }, y: (m, x, p) => m.f(x, p) }; // g: growth force
 const qname = k => ({ y: T().over.y, v: FORCE[h.lang].v, a: FORCE[h.lang].a, g: FORCE[h.lang].gforce })[k];
 function layers(k) { // each curve over the range of its own data, or over the one the person chose for the comparison
-  const m = BY_ID[R.id], own = (C.lo !== null || C.hi !== null) && R.lo < R.hi, N = 400, ends = g => { const xs = g.points.map(p => p[0]); return own ? [R.lo, R.hi] : [Math.min(...xs), Math.max(...xs)]; };
+  const own = (C.lo !== null || C.hi !== null) && R.lo < R.hi, N = 400, ends = g => { const xs = g.points.map(p => p[0]); return own ? [R.lo, R.hi] : [Math.min(...xs), Math.max(...xs)]; };
   const all = [...R.use, ...(k === 'y' ? R.few : [])], E = all.map(ends), lo = Math.min(...E.map(e => e[0])), hi = Math.max(...E.map(e => e[1])), eps = 1e-9 * (hi - lo), scale = k === 'y' ? [] : [0];
   const list = all.map((g, i) => {
-    const [a, b] = E[i], fits = R.fits[i] ?? [], at = x => { if (!fits.length || x < a - eps || x > b + eps) return null; const v = fits.reduce((s, r) => s + VALUE[k](m, x, r.p), 0) / fits.length; return Number.isFinite(v) ? v : null; };
+    const [a, b] = E[i], m = BY_ID[R.ids[i]], fits = R.fits[i] ?? [], at = x => { if (!fits.length || x < a - eps || x > b + eps) return null; const v = fits.reduce((s, r) => s + VALUE[k](m, x, r.p), 0) / fits.length; return Number.isFinite(v) ? v : null; };
     const P = Array.from({ length: N + 1 }, (_, j) => { const x = lo + (hi - lo) * j / N; return [x, at(x)]; }), pts = k === 'y' ? g.points.filter(p => p[0] >= a - eps && p[0] <= b + eps) : [];
     const V = P.filter(p => p[1] !== null && (k === 'y' || p[0] > a + .02 * (b - a))).map(p => p[1]); scale.push(...V, ...pts.map(p => p[1])); // some curves start with no limit to the velocity: the first stretch does not set the axis
     return { ...g, P, pts, bare: !fits.length }; // bare: points only
@@ -172,13 +184,13 @@ const picture = (W, H, paper) => { const D = layers(shown); return actionsChart(
 export const drawn = () => !!R, overFile = () => T().over.file, overFigure = () => picture(1000, 620, true).svg;
 export function overRows() { // for Excel: the data and, along x, every quantity of each treatment
   const D = QTY.map(k => [k, layers(k).list.filter(q => R.use.some(g => g.name === q.name))]), all = [...R.use, ...R.few];
-  return [[T().over.h, h.name(R.id)], [], [h.X, ...D.flatMap(([k, L]) => L.map(q => `${qname(k)}: ${q.name}`))], ...D[0][1][0].P.map(([x], i) => [x, ...D.flatMap(([, L]) => L.map(q => q.P[i][1]))]), [], [T().over.data], [T().treat, h.X, h.Y], ...all.flatMap(g => g.points.map(p => [g.name, ...p]))];
+  return [[T().over.h, modelNames()], [], [h.X, ...D.flatMap(([k, L]) => L.map(q => `${qname(k)}: ${q.name}`))], ...D[0][1][0].P.map(([x], i) => [x, ...D.flatMap(([, L]) => L.map(q => q.P[i][1]))]), [], [T().over.data], [T().treat, h.X, h.Y], ...all.flatMap(g => g.points.map(p => [g.name, ...p]))];
 }
 export function overlay() {
   const el = h?.over(); if (!el) return; const t = T(), O = t.over;
   if (!R) { el.innerHTML = `<h2>${O.h}</h2>${said ? `<p class="lead">${said}</p>` : '<div class="skel"><i style="height:420px"></i></div>'}`; return; }
   const D = layers(shown), focus = document.activeElement?.dataset.ov;
-  el.innerHTML = `<h2>${O.h}</h2><p class="lead">${O.d(esc(h.name(R.id)))}</p><div class="seg" role="group" aria-label="${O.what}">${QTY.map(k => `<button type="button" data-ov="${k}" aria-pressed="${k === shown}">${qname(k)}</button>`).join('')}</div>
+  el.innerHTML = `<h2>${O.h}</h2><p class="lead">${R.own ? esc(t.eachd(modelNames())) : O.d(esc(h.name(R.ids[0])))}</p><div class="seg" role="group" aria-label="${O.what}">${QTY.map(k => `<button type="button" data-ov="${k}" aria-pressed="${k === shown}">${qname(k)}</button>`).join('')}</div>
   <div class="aplot"></div><ul class="legend">${D.list.map(q => `<li>${q.bare ? `<svg class="key" viewBox="0 0 28 10" aria-hidden="true"><circle cx="14" cy="5" r="4" fill="${q.color}"/></svg>` : swatch(q)}${esc(q.name)}</li>`).join('')}</ul><p class="small akey">${[shown === 'y' && O.pts, R.rep && O.mean, shown === 'y' && R.few.length && O.few(list(R.few.map(g => esc(g.name))))].filter(Boolean).join(' ')}</p>
   <p class="cout"><button type="button" class="btn ghost" data-out="png">${t.png}</button><button type="button" class="btn ghost" data-out="csv">${t.csv}</button></p>`;
   paint(el.querySelector('.aplot'), D.list, picture); if (focus) el.querySelector(`[data-ov="${focus}"]`)?.focus({ preventScroll: true });
@@ -190,14 +202,14 @@ function click(e) {
   if (e.target.id === 'c-csv') h.save.csv(rows(), `${T().file}.csv`);
 }
 function change(e) {
-  if (e.target.id === 'c-model') { C.model = e.target.value || null; return show(h); }
+  if (e.target.id === 'c-model') { C.model = e.target.value; return show(h); }
   if (!e.target.matches('#c-lo, #c-hi')) return; const lo = h.number($('#c-lo').value), hi = h.number($('#c-hi').value), [a, b] = shared(), L = Math.abs(b - a) || 1;
   if (!(lo < hi)) { $('.cpick .small').textContent = T().bad; return; }
   C.lo = same(lo, a, L) ? null : lo; C.hi = same(hi, b, L) ? null : hi; measure(); draw();
 }
 function rows() { // the table for Excel: the comparison, the action of each plot and the curves of the chart
   const t = T(), L = R.list, q = R.test;
-  return [[t.h, h.name(R.id)], [`${t.range} (${h.X})`, R.lo, R.hi], [], [t.treat, t.n, t.action, t.se, t.df, `${t.ci} (1)`, `${t.ci} (2)`, t.letter, t.part, t.max, h.X], ...L.map(g => { const [u, v] = interval(g), ok = Number.isFinite(u); return [g.name, R.rep ? g.n : null, g.mean, g.se, g.df, ok ? u : null, ok ? v : null, g.letter, R.top > 0 ? g.mean / R.top * 100 : null, g.dot[1], g.dot[0]]; }), [],
+  return [[t.h, modelNames()], [`${t.range} (${h.X})`, R.lo, R.hi], [], [t.treat, t.n, t.action, t.se, t.df, `${t.ci} (1)`, `${t.ci} (2)`, t.letter, t.part, t.max, h.X], ...L.map(g => { const [u, v] = interval(g), ok = Number.isFinite(u); return [g.name, R.rep ? g.n : null, g.mean, g.se, g.df, ok ? u : null, ok ? v : null, g.letter, R.top > 0 ? g.mean / R.top * 100 : null, g.dot[1], g.dot[0]]; }), [],
     ...(q ? [[t.test, t.f, t.df1, t.df2, t.p0], ['', q.F, q.df1, q.df2, q.p], [], [t.pair, t.dif, t.se, t.t, t.df, t.p0, t.pv], ...q.pairs.map(z => [`${L[z.i].name} ${t.vs} ${L[z.j].name}`, z.d, z.se, z.t, z.df, z.raw, z.p]), []] : []),
     ...(R.rep ? [[t.treat, ...Array.from({ length: Math.max(...L.map(g => g.act.length)) }, (_, i) => `${t.n} ${i + 1}`)], ...L.map(g => [g.name, ...g.act]), []] : []), [`${t.ke}`], [h.X, ...L.map(g => g.name)], ...L[0].P.map((p, i) => [p[0], ...L.map(g => g.P[i][1])])];
 }

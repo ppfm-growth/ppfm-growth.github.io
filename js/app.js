@@ -40,7 +40,7 @@ function drawHead() {
   $('.grid').classList.toggle('many', K > 1); widths(); $('.shell').classList.toggle('wide', K > 1); $('#rep').hidden = K < 2; $('#addy').disabled = $('#rep').disabled = K >= MAXY; tint();
 }
 function widths() { // wide enough for the names, within reason
-  const need = (n, more) => Math.max(76, Math.min(180, Math.ceil(n.length * (innerWidth < 900 ? 9.6 : 8.4)) + more)), L = S.names.length > 1 ? [34, need(S.x, 20), ...S.names.map(n => need(n, 39))] : []; const slim = !L.length && study(S.gen); // short values of x and a longer name for y
+  const paper = study(S.gen), need = (n, more, least = 76) => Math.max(least, Math.min(180, Math.ceil(n.length * (innerWidth < 900 ? 9.6 : 8.4)) + more)), L = S.names.length > 1 ? [34, paper ? need(S.x, 18, 60) : need(S.x, 20), ...S.names.map(n => need(n, paper ? 36 : 39))] : []; const slim = !L.length && paper; // the paper's: short values of x, and both treatments in view
   [...$('.grid thead').rows[0].cells].forEach((c, i) => { c.style.width = L.length ? `${L[i]}px` : slim && i === 1 ? '76px' : ''; }); $('.grid').style.width = L.length ? `max(100%, ${L.reduce((a, b) => a + b, 0)}px)` : '';
 }
 function tint() { S.names.forEach((_, j) => { const g = many() ? S.groups.findIndex(q => q.cols.includes(j)) : -1; $('.grid thead').rows[0].cells[j + 2].style.setProperty('--c', g < 0 ? 'transparent' : SERIES[g].color); }); } // the colour of the treatment in the comparison
@@ -132,7 +132,7 @@ let compared = null, withSums = ''; // the combinations it was made with
 const SAVE = { png: (svg, n) => savePng(svg, n), csv: (rows, n) => save(new Blob([csvText(rows)], { type: 'text/csv;charset=utf-8' }), n) };
 function together() { // after the result of the treatment on the page; the sums are tried in the background only when it is done
   if (!many()) { compared?.hide(); return later(); } withSums = S.sums.join();
-  const go = m => { compared = m; if (many()) m.show({ el: $('#compare'), lang: S.lang, X: axis('x'), Y: t().y, sim: S.gen === 'sim', groups: S.groups.map((g, i) => ({ ...g, ...SERIES[i], plots: g.cols.map(j => points([j])).filter(p => p.length) })), sums: S.sums, fits, name, fmt, plain, fixed, pct, pval, num: tick, number, cellText, place, save: SAVE, over: () => over() ? $('.over') : null, done: () => { saves(); later(); } }); };
+  const go = m => { compared = m; if (many()) m.show({ el: $('#compare'), lang: S.lang, X: axis('x'), Y: study(S.gen) ? t().study[S.gen].y : t().y, sim: S.gen === 'sim', from: origin(), own: study(S.gen), groups: S.groups.map((g, i) => ({ ...g, ...SERIES[i], plots: g.cols.map(j => points([j])).filter(p => p.length) })), sums: S.sums, fits, name, fmt, plain, fixed, pct, pval, num: tick, number, cellText, place, save: SAVE, over: () => over() ? $('.over') : null, done: () => { saves(); later(); } }); };
   compared ? go(compared) : import('./compare.js').then(go);
 }
 const each = () => many() ? `<div class="each"><h2>${t().each}</h2><div class="seg" role="group" aria-label="${t().each}"><button type="button" data-all="1" aria-pressed="${S.all}">${t().all}</button>${S.groups.map((g, i) => `<button type="button" data-on="${i}" aria-pressed="${!S.all && g.cols.includes(S.on)}"><i style="background:${SERIES[i].color}"></i>${esc(g.name)}</button>`).join('')}</div></div><div class="over"></div>` : '';
@@ -142,7 +142,7 @@ function overlaid(yes) { // all the treatments on one chart, or back to one of t
   menu(); saves(); keep(); if (yes) compared?.overlay(); else if (S.res && S.state !== 'fail') { drawChart(); drawDetail(); }
 }
 function turn(i) { // another treatment on the page below the comparison; the model, the range and the view stay
-  const g = S.groups[i], was = S.all; if (!g) return; if (was) overlaid(false); if (g.cols.includes(S.on)) return; S.on = g.cols[0]; S.zoom = S.want = S.tried = null; S.note = ''; read(); keep(); clearTimeout(timer); run(); $(`[data-on="${i}"]`)?.focus({ preventScroll: true });
+  const g = S.groups[i], was = S.all; if (!g) return; if (was) overlaid(false); if (g.cols.includes(S.on)) return; S.on = g.cols[0]; const ids = EXAMPLES.find(e => study(S.gen) && e[0] === S.gen)?.[2]; if (Array.isArray(ids)) S.sel = ids[i]; S.zoom = S.want = S.tried = null; S.note = ''; read(); keep(); clearTimeout(timer); run(); $(`[data-on="${i}"]`)?.focus({ preventScroll: true });
 }
 
 /* sums of two or three curves: fitted when asked for, they join the list as any other model */
@@ -208,8 +208,8 @@ const origin = () => study(S.gen) ? `<p class="small src">${t().from(t().study[S
 function headline() {
   const [a, ...rest] = S.res.ranked, twin = rest.find(r => r.place === 1), next = rest.find(r => r.place !== 1), d = next && fixed(next.delta, 1);
   const h = many() ? 'h2' : 'h1'; // the comparison has the main heading
-  const f = leader(); if (f !== a) return `<${h}>${t().fair(name(f.id))}</${h}><p class="lead">${t().faird(name(a.id), fixed(f.delta, 1), fixed(a.r2adj, 2), fixed(f.r2adj, 2))}</p>${origin()}`;
-  return `<${h}>${twin ? t().tie(name(a.id), name(twin.id)) : t().best(name(a.id))}</${h}><p class="lead">${TEXT[S.gen] ? `<b>${t().genlead(name(S.gen))}</b> ` : ''}${next ? (next.delta < 2 ? t().close(name(next.id), d) : t().lead(name(next.id), d)) : ''}</p>${origin()}`;
+  const f = leader(); if (f !== a) return `<${h}>${t().fair(name(f.id))}</${h}><p class="lead">${t().faird(name(a.id), fixed(f.delta, 1), fixed(a.r2adj, 2), fixed(f.r2adj, 2))}</p>${many() ? '' : origin()}`;
+  return `<${h}>${twin ? t().tie(name(a.id), name(twin.id)) : t().best(name(a.id))}</${h}><p class="lead">${TEXT[S.gen] ? `<b>${t().genlead(name(S.gen))}</b> ` : ''}${next ? (next.delta < 2 ? t().close(name(next.id), d) : t().lead(name(next.id), d)) : ''}</p>${many() ? '' : origin()}`;
 }
 const done = new WeakMap(); // force analysis of each fitted model over the current range, worked out when it is first needed
 const span = () => { const xs = S.points.map(p => p[0]); return [S.lo ?? Math.min(...xs), S.hi ?? Math.max(...xs)]; };
@@ -406,7 +406,7 @@ function setLang(l, redraw = true) {
   if (redraw) { drawHead(); drawRows(); count(); render(); if (many() && compared) together(); }
 }
 function menu() { const T = t(), G = over() ? { csvd: T.alld } : S.view === 'forces' ? { pngd: FORCE[S.lang].pngd, csvd: FORCE[S.lang].csvd } : {}; if (!over() && S.res && splits()) G.pngd = t().parts.pngd; $('#menu').innerHTML = ['png', 'svg', 'csv', 'print', 'link'].map(k => `<button type="button" data-do="${k}"><b>${T[k]}</b><span>${G[k + 'd'] ?? T[k + 'd']}</span></button>`).join(''); }
-const openExample = i => { const [k, d, id, names] = EXAMPLES[i], T = t(); load(d.map(p => p.map(cellText)), ...(study(k) ? [T.study[k].x, T.study[k].y, k] : names ? [T.age, names.map(n => T.sex[n]), k] : [])); S.sel = id; }; // opens on the model of the author's sheet
+const openExample = i => { const [k, d, id, names] = EXAMPLES[i], T = t(); load(d.map(p => p.map(cellText)), ...(study(k) ? [T.study[k].x, T.study[k].g ?? T.study[k].y, k] : names ? [T.age, names.map(n => T.sex[n]), k] : [])); S.sel = [id].flat()[0]; }; // opens on the model of the author's sheet
 $('#langs').onclick = e => { const l = e.target.dataset.lang; if (l) setLang(l); };
 $('#examples').onchange = e => { if (e.target.value) openExample(+e.target.value); };
 $('#clear').onclick = () => { const old = snap(); $('#examples').value = ''; load([]); $('#rows input').focus(); undo = old; };
