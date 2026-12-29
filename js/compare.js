@@ -6,7 +6,8 @@ import { actionError, plots, compare, interval } from '../engine/compare.js';
 import { actionsChart, esc } from './chart.js';
 import { FORCE } from './text.js';
 
-const REFS = ['CASSIANO, R. P. O que há de novo para aferir o processo de crescimento? 2023. Tese (Doutorado), Universidade Estadual Paulista, Araçatuba, 2023.', 'WELCH, B. L. On the comparison of several mean values: an alternative approach. Biometrika, v. 38, n. 3/4, p. 330-336, 1951.', 'HOLM, S. A simple sequentially rejective multiple test procedure. Scandinavian Journal of Statistics, v. 6, n. 2, p. 65-70, 1979.'];
+const THESIS = 'https://hdl.handle.net/11449/251758'; // Cassiano (2023), in the repository of Unesp
+const REFS = [`CASSIANO, R. P. O que há de novo para aferir o processo de crescimento? 2023. Tese (Doutorado), Universidade Estadual Paulista, Araçatuba, 2023. Disponível em: <a href="${THESIS}" rel="noopener">${THESIS}</a>.`, 'WELCH, B. L. On the comparison of several mean values: an alternative approach. Biometrika, v. 38, n. 3/4, p. 330-336, 1951.', 'HOLM, S. A simple sequentially rejective multiple test procedure. Scandinavian Journal of Statistics, v. 6, n. 2, p. 65-70, 1979.'];
 const TEXT = {
   pt: {
     h: 'Comparação das ações', sim: 'Dados simulados a partir das curvas de Cassiano (2023), para demonstração.', simn: 'Dados simulados', busy: 'Ajustando as curvas de cada tratamento', fail: 'O cálculo da comparação não terminou. Recarregue a página.',
@@ -137,7 +138,7 @@ export function draw() {
   const nums = R.list ? R.use.some(g => { const xs = g.points.map(p => p[0]); return R.lo < Math.min(...xs) - 1e-9 || R.hi > Math.max(...xs) + 1e-9; }) : false, value = v => esc(h.cellText(+v.toPrecision(8))), care = R.list?.filter(q => q.care).map(q => esc(q.name)) ?? [];
   const warn = [R.left.length && t.left(list(R.left.map(esc))), !R.list ? t.apart(X) : !finite ? t.infinite : !R.test ? t.nose : !R.rep ? (R.partial ? t.mixed : t.single) : '', care.length && t.warn(list(care))].filter(Boolean);
   ready = true;
-  h.el.innerHTML = `<p class="kicker">${t.h}</p><h1>${head}</h1>${lead || h.sim ? `<p class="lead">${lead}${h.sim ? ` <b>${t.sim}</b>` : ''}</p>` : ''}${h.from}
+  h.el.innerHTML = `<p class="kicker">${t.h}</p><h1>${head}</h1>${lead || h.sim ? `<p class="lead">${lead}${h.sim ? ` <b>${t.sim.replace('Cassiano (2023)', `<a href="${THESIS}" rel="noopener">$&</a>`)}</b>` : ''}</p>` : ''}${h.from}
   <div class="cpick"><label class="field"><span>${t.model}</span><select id="c-model"><option value="">${esc(t.auto(h.name(R.auto)))}</option><option value="${EACH}"${R.own ? ' selected' : ''}>${t.each}</option>${R.able.map(id => `<option value="${id}"${id === C.model ? ' selected' : ''}>${esc(h.name(id))}</option>`).join('')}</select></label>
   <fieldset><legend>${t.range} (${X})</legend><div><label>${t.from} <input id="c-lo" inputmode="decimal" autocomplete="off" value="${value(R.lo)}"></label><label>${t.till} <input id="c-hi" inputmode="decimal" autocomplete="off" value="${value(R.hi)}"></label></div></fieldset>${own ? `<button type="button" class="link" id="c-reset">${t.reset}</button>` : ''}<p class="small" role="status">${note || (nums ? t.beyond : '')}</p></div>${R.own ? `<p class="small">${esc(t.eachd(modelNames()))}</p>` : ''}
   ${finite ? `<div class="aplot"></div><ul class="legend">${R.list.map(q => `<li>${swatch(q)}${esc(q.name)}</li>`).join('')}</ul><p class="small akey">${t.key}</p>` : ''}
