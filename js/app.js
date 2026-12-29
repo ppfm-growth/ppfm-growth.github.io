@@ -9,7 +9,7 @@ import { forcesPart, actionPart, mechPart, drawForces, forceRows, lead, glyph, b
 import { mathml } from './mathml.js';
 import { number as parse, rewrite, pasted, cells } from './parse.js';
 
-const $ = s => document.querySelector(s), MAX = 1000, MIN = 7, KEY = 'ppfm-data', MAXY = 40, MAXG = 10; // rows, points for a fit, columns of y and treatments
+const $ = s => document.querySelector(s), MAX = 1000, MIN = 7, KEY = 'ppfm-data', MAXY = 60, MAXG = 10; // rows, points for a fit, columns of y and treatments
 const CMP = [{ color: '#15202b', dash: '9 6' }, { color: '#6d7a87', dash: '2 6' }];
 const S = { lang: 'pt', rows: [], x: '', names: [''], on: 0, all: true, at: 0, groups: [], sel: null, cmp: [], res: null, points: [], state: 'empty', done: 0, bad: 0, over: false, view: 'forces', q: 'force', mass: 'n', lo: null, hi: null, cut: null, zoom: null, pts: {}, split: false, more: false, gen: null,
   sums: [], pair: ['go', '', ''], tried: null, want: null, raw: null, fitted: null, note: '', found: null }; // sums of curves: those in the list, the curves in the boxes (the 2nd and the 3rd may be empty), the last one tried, the one to open when ready; every fit and the points they are from; the search for the best sum (the one it suggests, the best of two, the best of three and how many of each were tried)
@@ -62,7 +62,7 @@ function count() {
 }
 let timer, source = null;
 function changed(delay = 200, fresh = false) {
-  if (!fresh && study(S.gen)) S.gen = null; // data that were changed are no longer those of the paper
+  if (!fresh && (study(S.gen) || S.gen === 'thesis')) S.gen = null; // data that were changed are no longer those of the paper or of the thesis
   read(); count(); tint(); clearTimeout(timer); keep();
   timer = setTimeout(() => { if (!fresh && S.names.length > 1 && S.fitted === S.points && S.state === 'ok' && !fitting) { render(); together(); } else run(); }, delay);
 }
@@ -71,7 +71,7 @@ const study = g => typeof g === 'string' && Object.hasOwn(SOURCE, g); // an exam
 const snap = () => [S.rows.map(r => r.slice()), S.x, S.names.slice(), S.gen, S.sums, S.on, S.all];
 function load(rows, x = '', y = '', g = null, sums = [], on = 0, all = true) { // y: the name of the column, or the list of them
   S.sums = [...new Set([...sums, g])].filter(id => BY_ID[id]?.sum); S.tried = S.sums.at(-1) ?? null; S.want = S.found = null; S.note = '';
-  S.gen = TEXT[g] || g === 'sim' || study(g) ? g : null; source = null; $('#ungen').hidden = true;
+  S.gen = TEXT[g] || g === 'thesis' || g === 'sim' || study(g) ? g : null; source = null; $('#ungen').hidden = true;
   S.names = [y].flat().slice(0, MAXY).map(n => String(n ?? '')); if (!S.names.length) S.names = ['']; S.on = S.names[on] === undefined ? 0 : +on; S.at = S.on; S.all = all; compared?.reset();
   S.over = rows.length > MAX; S.rows = rows.slice(0, MAX).map(r => blank().map((_, j) => String(r[j] ?? ''))); S.x = x; S.sel = null; S.cmp = []; S.lo = S.hi = S.cut = S.zoom = null; S.pts = {}; S.split = false;
   $('#xname').value = x; drawHead(); drawRows(); changed(0, true);
@@ -132,7 +132,7 @@ let compared = null, withSums = ''; // the combinations it was made with
 const SAVE = { png: (svg, n) => savePng(svg, n), csv: (rows, n) => save(new Blob([csvText(rows)], { type: 'text/csv;charset=utf-8' }), n) };
 function together() { // after the result of the treatment on the page; the sums are tried in the background only when it is done
   if (!many()) { compared?.hide(); return later(); } withSums = S.sums.join();
-  const go = m => { compared = m; if (many()) m.show({ el: $('#compare'), lang: S.lang, X: axis('x'), Y: study(S.gen) ? t().study[S.gen].y : t().y, sim: S.gen === 'sim', from: origin(), own: study(S.gen), groups: S.groups.map((g, i) => ({ ...g, ...SERIES[i], plots: g.cols.map(j => points([j])).filter(p => p.length) })), sums: S.sums, fits, name, fmt, plain, fixed, pct, pval, num: tick, number, cellText, place, save: SAVE, over: () => over() ? $('.over') : null, done: () => { saves(); later(); } }); };
+  const go = m => { compared = m; if (many()) m.show({ el: $('#compare'), lang: S.lang, X: axis('x'), Y: study(S.gen) ? t().study[S.gen].y : t().y, sim: S.gen === 'sim', real: S.gen === 'thesis', from: origin(), own: study(S.gen), groups: S.groups.map((g, i) => ({ ...g, ...SERIES[i], plots: g.cols.map(j => points([j])).filter(p => p.length) })), sums: S.sums, fits, name, fmt, plain, fixed, pct, pval, num: tick, number, cellText, place, save: SAVE, over: () => over() ? $('.over') : null, done: () => { saves(); later(); } }); };
   compared ? go(compared) : import('./compare.js').then(go);
 }
 const each = () => many() ? `<div class="each"><h2>${t().each}</h2><div class="seg" role="group" aria-label="${t().each}"><button type="button" data-all="1" aria-pressed="${S.all}">${t().all}</button>${S.groups.map((g, i) => `<button type="button" data-on="${i}" aria-pressed="${!S.all && g.cols.includes(S.on)}"><i style="background:${SERIES[i].color}"></i>${esc(g.name)}</button>`).join('')}</div></div><div class="over"></div>` : '';
@@ -401,7 +401,7 @@ function setLang(l, redraw = true) {
   const T = t(); document.documentElement.lang = locale(); document.title = T.title; document.querySelectorAll('[data-t]').forEach(e => { e.textContent = T[e.dataset.t]; });
   $('#langs').setAttribute('aria-label', T.lang); document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === l)); $('#dl').textContent = T.dl; $('#a11y').href = 'acessibilidade.html' + (l === 'pt' ? '' : '#' + l);
   $('#xname').placeholder = 'x'; $('#xname').setAttribute('aria-label', T.xname);
-  const ex = $('#examples').value; $('#examples').innerHTML = `<option value="">${T.choose}</option>` + EXAMPLES.map(([k, d], i) => study(k) ? '' : `<option value="${i}">${k === 'sim' ? T.sexes : T.sheet(k, d.length)}</option>`).join('') + `<optgroup label="${T.paper}">${EXAMPLES.map(([k], i) => study(k) ? `<option value="${i}">${T.study[k].n}</option>` : '').join('')}</optgroup>`; $('#examples').value = ex;
+  const ex = $('#examples').value; $('#examples').innerHTML = `<option value="">${T.choose}</option>` + EXAMPLES.map(([k, d], i) => study(k) ? '' : `<option value="${i}">${k === 'thesis' ? T.sexes : T.sheet(k, d.length)}</option>`).join('') + `<optgroup label="${T.paper}">${EXAMPLES.map(([k], i) => study(k) ? `<option value="${i}">${T.study[k].n}</option>` : '').join('')}</optgroup>`; $('#examples').value = ex;
   menu();
   if (redraw) { drawHead(); drawRows(); count(); render(); if (many() && compared) together(); }
 }
