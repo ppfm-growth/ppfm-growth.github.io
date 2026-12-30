@@ -167,6 +167,9 @@ function dip(data, xs) {
   const gaps = xs.slice(1, k + 1).map((v, i) => v - xs[i]).sort((a, b) => a - b); return { lo: xs[0], hi: xs[k], L: xs[k] - xs[0], gap: gaps[gaps.length >> 1] };
 }
 
+// Derivative of the curve at x with respect to each parameter of the list `free`.
+export const slopes = (f, p, free) => free.map(j => { const v = p[j], h = 6e-6 * (Math.abs(v) || 1e-3), q = p.slice(); q[j] = v + h; const u = f(q); q[j] = v - h; return (u - f(q)) / (2 * h); });
+
 // Statistics of a curve with given parameters; also used in the tests with the parameters Excel found.
 export function statistics(m, p, data) {
   const n = data.length, k = m.np + 1, df = n - m.np, mean = data.reduce((a, d) => a + d[1], 0) / n;
@@ -193,6 +196,7 @@ export function statistics(m, p, data) {
       r.se = p.map(() => null); free.forEach((j, i) => { r.se[j] = r.rmse * Math.hypot(...inv.map(v => v[i])) / s[i]; });
       const each = f => p.map((v, i) => r.se[i] === null ? null : f(v, r.se[i]));
       r.pv = each((v, e) => tTwoTail(v / e, df)); r.lo = each((v, e) => v - tc * e); r.hi = each((v, e) => v + tc * e);
+      r.tc = tc; r.free = free; r.root = free.map((_, i) => inv.map(v => r.rmse * v[i] / s[i])); // root times its transpose is the covariance of the free parameters
     }
   }
   return r;

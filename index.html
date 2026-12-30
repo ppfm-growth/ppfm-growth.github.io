@@ -27,7 +27,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preload" href="fonts/libre-franklin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
-<link rel="modulepreload" href="engine/models.js"><link rel="modulepreload" href="engine/worker.js"><link rel="modulepreload" href="engine/fit.js"><link rel="modulepreload" href="engine/stats.js"><link rel="modulepreload" href="engine/forces.js"><link rel="modulepreload" href="engine/generate.js"><link rel="modulepreload" href="js/text.js"><link rel="modulepreload" href="js/examples.js"><link rel="modulepreload" href="js/chart.js"><link rel="modulepreload" href="js/forcesview.js"><link rel="modulepreload" href="js/mathml.js"><link rel="modulepreload" href="js/parse.js">
+<link rel="modulepreload" href="engine/models.js"><link rel="modulepreload" href="engine/worker.js"><link rel="modulepreload" href="engine/fit.js"><link rel="modulepreload" href="engine/stats.js"><link rel="modulepreload" href="engine/forces.js"><link rel="modulepreload" href="engine/generate.js"><link rel="modulepreload" href="engine/calc.js"><link rel="modulepreload" href="engine/compare.js"><link rel="modulepreload" href="js/calcview.js"><link rel="modulepreload" href="js/text.js"><link rel="modulepreload" href="js/examples.js"><link rel="modulepreload" href="js/chart.js"><link rel="modulepreload" href="js/forcesview.js"><link rel="modulepreload" href="js/mathml.js"><link rel="modulepreload" href="js/parse.js">
 <script type="module" src="js/app.js"></script>
 <script type="module" src="js/citar.js?v=3"></script>
 </head>
@@ -48,7 +48,8 @@
   <section class="data" aria-labelledby="h-data">
     <div class="data-head"><h2 id="h-data" data-t="data"></h2><button type="button" class="link" id="clear" data-t="clear"></button></div>
     <label class="field"><span data-t="example"></span><select id="examples"></select></label>
-    <p class="hint" data-t="paste"></p>
+    <button type="button" class="btn ghost" id="open" data-t="open"></button><input type="file" id="file" accept=".xlsx,.xlsm,.csv,.txt,.tsv,.xls" hidden>
+    <p class="hint"><span data-t="paste"></span> <span data-t="drophint"></span></p>
     <div class="grid-wrap" tabindex="-1">
       <table class="grid"><thead><tr><th scope="col"><span class="sr" data-t="row"></span></th><th scope="col"><input id="xname" maxlength="40" autocomplete="off"></th></tr></thead><tbody id="rows"></tbody></table>
     </div>
@@ -65,7 +66,7 @@
   <div class="pubs"><h2 id="artigos-t">Publicações sobre o PPFM</h2><div id="artigos" lang="pt-BR"><p>GARCIA-NETO, Manoel; KEBREAB, Ermias. <strong>A new paradigm for growth modeling</strong>: action. Araçatuba: Unesp, 2020. Disponível em: <a href="https://doi.org/10.13140/RG.2.2.31204.49283">https://doi.org/10.13140/RG.2.2.31204.49283</a>.</p><p>GARCIA-NETO, Manoel; KEBREAB, Ermias. <strong>Action</strong>: numeric metamorphosis of a curve through the PPFM spreadsheet. Araçatuba: Unesp, 2020. Disponível em: <a href="https://doi.org/10.13140/RG.2.2.21138.16329">https://doi.org/10.13140/RG.2.2.21138.16329</a>.</p><p>GARCIA-NETO, Manoel; KEBREAB, Ermias. <strong>Growth curve</strong>: an intelligent life history described by a mathematical model! Araçatuba: Unesp, 2020. Disponível em: <a href="https://doi.org/10.13140/RG.2.2.29880.66566">https://doi.org/10.13140/RG.2.2.29880.66566</a>.</p><p>GARCIA-NETO, Manoel; KEBREAB, Ermias. <strong>Growth curve</strong>: an intelligent life history described by a mathematical model using the Practical Program for Forces Modeling spreadsheet. Araçatuba: Unesp, 2021. Disponível em: <a href="https://doi.org/10.13140/RG.2.2.17415.71848">https://doi.org/10.13140/RG.2.2.17415.71848</a>.</p><p>GARCIA-NETO, Manoel; KEBREAB, Ermias. <strong>Growth expansion modeling</strong>: kinetic energy tool to measure efficacy, efficiency, economicity and effectiveness. Araçatuba: Unesp, 2020. Disponível em: <a href="https://doi.org/10.13140/RG.2.2.22448.88325">https://doi.org/10.13140/RG.2.2.22448.88325</a>.</p><p>GARCIA-NETO, Manoel; KEBREAB, Ermias. <strong>PPFM tutorial</strong>. Araçatuba: Unesp, 2020. Disponível em: <a href="https://doi.org/10.13140/RG.2.2.24493.60648">https://doi.org/10.13140/RG.2.2.24493.60648</a>.</p></div><p style="margin-top:.5rem"><button type="button" class="btn ghost" id="citar-artigos" hidden></button> <span id="citar-artigos-ok" role="status"></span></p></div>
   <p class="by"><span data-t="by"></span> · <a href="mailto:victorulian@gmail.com">victorulian@gmail.com</a></p>
 </footer>
-<dialog id="gen-box" aria-labelledby="gen-h">
+<dialog id="gen-box" class="box" aria-labelledby="gen-h">
   <form method="dialog" novalidate>
     <h2 id="gen-h" data-t="gen"></h2>
     <p class="hint" data-t="gend"></p>
@@ -75,6 +76,16 @@
     <p class="hint" id="gen-help" data-t="genhelp"></p>
     <p class="bad" id="gen-bad" role="alert"></p>
     <div class="pair"><button type="submit" class="btn" value="go" data-t="gengo"></button><button type="button" class="btn ghost" id="gen-no" data-t="cancel"></button></div>
+  </form>
+</dialog>
+<dialog id="file-box" class="box" aria-labelledby="file-h">
+  <form method="dialog">
+    <h2 id="file-h" data-t="file.h"></h2>
+    <p class="hint" data-t="file.d"></p>
+    <label class="field"><span data-t="file.sheet"></span><select id="file-sheet"></select></label>
+    <div id="file-cols"><label class="field"><span>x</span><select id="file-x"></select></label><fieldset><legend><span data-t="ycols"></span> <button type="button" class="link" id="file-all" data-t="ally"></button></legend><div id="file-y"></div></fieldset></div>
+    <p class="bad" id="file-bad" role="alert"></p>
+    <div class="pair"><button type="submit" class="btn" id="file-go" data-t="file.go"></button><button type="button" class="btn ghost" id="file-no" data-t="cancel"></button></div>
   </form>
 </dialog>
 <div id="toast" role="status"></div>

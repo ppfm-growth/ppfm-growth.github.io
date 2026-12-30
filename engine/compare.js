@@ -6,11 +6,11 @@ import { forces } from './forces.js';
 import { qr } from './fit.js';
 import { tTwoTail, tCrit, fTail } from './stats.js';
 
-// Area alone, without the grid of forces(): 400 stretches of Gauss-Legendre with 3 points. For the derivatives of the action.
-export function area(m, p, lo, hi) {
+// Area alone, without the grid of forces(): n stretches of Gauss-Legendre with 3 points. For the derivatives of the action.
+export function area(m, p, lo, hi, n = 400) {
   const ke = x => { const [y, v] = m.j(x, p); return y * v * Math.abs(v) / 2; };
   if (!Number.isFinite(ke(lo))) return forces(m, p, lo, hi)?.action ?? NaN;
-  const n = 400, h = (hi - lo) / n, z = h / 2 * Math.sqrt(.6); let s = 0;
+  const h = (hi - lo) / n, z = h / 2 * Math.sqrt(.6); let s = 0;
   for (let i = 0; i < n; i++) { const c = lo + h * (i + .5); s += 5 * ke(c - z) + 8 * ke(c) + 5 * ke(c + z); }
   return s * h / 18;
 }

@@ -8,7 +8,7 @@
 //   action = integral of the kinetic energy over x, from the start of the range. It does not depend on the step.
 //   sum = the action as the workbook has it: the kinetic energy added over the grid, which grows with the number of steps.
 const N = 3000;
-const START = new Set(['wb', 'ri', 'gl', 'g5', 'r5']); // tables that start at the first x; the multiphase ones start one step later
+const START = new Set(['wb', 'ri', 'gl', 'g5', 'r5']); // tables that start at the first x, as do the models added on the site; the multiphase ones start one step later
 
 // Area under f from a to b: Gauss-Legendre with 3 points, exact up to the 5th degree.
 const gauss = (f, a, b) => { const c = (a + b) / 2, d = (b - a) / 2, z = d * Math.sqrt(.6); return d * (5 * f(c - z) + 8 * f(c) + 5 * f(c + z)) / 9; };
@@ -16,7 +16,7 @@ const gauss = (f, a, b) => { const c = (a + b) / 2, d = (b - a) / 2, z = d * Mat
 const opening = (f, a, b) => { const d = (b - a) * 1e-6, k = Math.log2(f(a + 2 * d) / f(a + d)); if (!(k > -.999)) return f(a + d) * Infinity; let s = f(a + d) * d / (k + 1); for (let l = d; l < b - a;) { const n = Math.min(l * 2, b - a); s += gauss(f, a + l, a + n); l = n; } return s; };
 
 export function forces(m, p, lo, hi) {
-  const h = (hi - lo) / N, from = START.has(m.id) ? 0 : 1, sets = m.phases(p), multi = sets.length > 1;
+  const h = (hi - lo) / N, from = START.has(m.id) || (!m.sheet && !m.sum) ? 0 : 1, sets = m.phases(p), multi = sets.length > 1;
   const G = Array.from({ length: N + 1 }, (_, i) => { const x = lo + h * (i + from), [y, v, a] = m.j(x, p); return { x, y, v, a }; });
   if (!G.every((q, i) => Number.isFinite(q.y) && (i === 0 || Number.isFinite(q.v + q.a)))) return null;
   if (!Number.isFinite(G[0].v + G[0].a)) G[0].v = G[0].a = null;

@@ -28,7 +28,7 @@ export const lead = c => { // the sentence above the chart
 function points(c) {
   const { r, T, fmt, pct } = c, rows = []; let k = -1;
   for (const q of r.points) { if (r.multi && q.k !== k) { k = q.k; rows.push([T.nth[k]]); } rows.push([`${glyph(q.id, q.k)}<b>${q.id}</b> ${T[bare(q.id)]}${star(q)}`, fmt(q.x), fmt(q.y), bare(q.id) === 'Fi' && !r.multi ? '0' : fmt(q.g)]); }
-  return part(T.h.points, `<p class="small">${T.pointsd(esc(c.X), fmt(r.h))}</p>${table([T.point, esc(c.X), esc(c.Y), T.force], rows)}${r.points.some(q => q.edge) ? `<p class="small">${T.edge}</p>` : ''}<p class="small">${r.sets.at(-1).rise < 0 ? T.settle(fmt(r.asymptote), fmt(r.F4.y)) : T.asym(fmt(r.asymptote), fmt(r.F4.y), pct(r.F4.y / r.asymptote))}</p>`);
+  return part(T.h.points, `<p class="small">${T.pointsd(esc(c.X), fmt(r.h))}</p>${table([T.point, esc(c.X), esc(c.Y), T.force], rows)}${r.points.some(q => q.edge) ? `<p class="small">${T.edge}</p>` : ''}<p class="small">${r.sets.at(-1).rise < 0 && !r.asymptote ? T.fade(fmt(r.F4.y)) : r.sets.at(-1).rise < 0 ? T.settle(fmt(r.asymptote), fmt(r.F4.y)) : T.asym(fmt(r.asymptote), fmt(r.F4.y), pct(r.F4.y / r.asymptote))}</p>`);
 }
 const falls = r => r.sets.some(s => s.rise < 0); // shares of the increase mean nothing when part of the curve falls
 const stageName = (c, q) => (c.r.sets[q.k].rise < 0 && c.T.fall[q.kind] || c.T.kind[q.kind]) + (c.r.multi ? `, ${c.T.nth[q.k]}` : '');
