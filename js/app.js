@@ -46,8 +46,8 @@ function drawHead() {
   $('.grid').classList.toggle('many', K > 1); widths(); $('.shell').classList.toggle('wide', K > 1); $('#rep').hidden = K < 2; $('#addy').disabled = $('#rep').disabled = K >= MAXY; tint();
 }
 function widths() { // wide enough for the names, within reason
-  const paper = study(S.gen), need = (n, more, least = 76) => Math.max(least, Math.min(180, Math.ceil(n.length * (innerWidth < 900 ? 9.6 : 8.4)) + more)), L = S.names.length > 1 ? [34, paper ? need(S.x, 18, 60) : need(S.x, 20), ...S.names.map(n => need(n, paper ? 36 : 39))] : []; const slim = !L.length && paper; // the paper's: short values of x, and both treatments in view
-  [...$('.grid thead').rows[0].cells].forEach((c, i) => { c.style.width = L.length ? `${L[i]}px` : slim && i === 1 ? '84px' : ''; }); $('.grid').style.width = L.length ? `max(100%, ${L.reduce((a, b) => a + b, 0)}px)` : '';
+  const paper = study(S.gen), need = (n, more, least = 76) => Math.max(least, Math.min(180, Math.ceil(n.length * (innerWidth < 900 ? 9.6 : 8.4)) + more)), L = S.names.length > 1 ? [34, paper ? need(S.x, 18, 60) : need(S.x, 20), ...S.names.map(n => S.names.length > 2 ? need(n, 40, 82) : need(n, paper ? 36 : 39))] : []; const slim = !L.length && paper; // the paper's: short values of x, and both treatments in view
+  [...$('.grid thead').rows[0].cells].forEach((c, i) => { c.style.width = L.length ? `${L[i]}px` : slim && i === 1 ? `${need(S.x, 16, 84)}px` : ''; }); $('.grid').style.width = L.length ? `max(100%, ${L.reduce((a, b) => a + b, 0)}px)` : '';
 }
 function tint() { S.names.forEach((_, j) => { const g = many() ? S.groups.findIndex(q => q.cols.includes(j)) : -1; $('.grid thead').rows[0].cells[j + 2].style.setProperty('--c', g < 0 ? 'transparent' : SERIES[g].color); }); } // the colour of the treatment in the comparison
 function drawRows() {
