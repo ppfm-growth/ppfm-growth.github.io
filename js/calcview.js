@@ -1,6 +1,7 @@
 // The "Calculate" view: values read from the selected curve, with their 95% intervals (engine/calc.js), and the table of growth at regular intervals.
-import { valueAt, extreme, inflections, whereIs, reach, actionIn, schedule, stepFor, ROWS } from '../engine/calc.js';
+import { valueAt, extreme, inflections, whereIs, reach, actionIn, schedule, stepFor, stages, ROWS } from '../engine/calc.js';
 import { esc } from './chart.js';
+import { chip } from './projview.js';
 
 export const CALC = {
   pt: {
@@ -41,11 +42,11 @@ const list = (s, number) => s.split(/[;\s]+/).map(v => v.replace(/,$/, '')).filt
 let memo = [null, '', null];
 export function numbers(c) { // everything the view shows
   const key = JSON.stringify([c.form, c.span, c.lang]); if (memo[0] === c.r && memo[1] === key) return memo[2];
-  const { m, r, range: d, form: q, number, span: [lo, hi] } = c, part = number(q.part), away = x => x > d.hi + 1e-9 * d.L || x < d.lo - 1e-9 * d.L, fits = x => m.minX === undefined || x >= m.minX, a = typed(q.from, number, lo), b = typed(q.till, number, hi), step = typed(q.step, number, stepFor(hi - lo));
+  const { m, r, range: d, form: q, number, span: [lo, hi] } = c, part = number(q.part), away = x => x > d.hi + 1e-9 * d.L || x < d.lo - 1e-9 * d.L, fits = x => m.minX === undefined || x >= m.minX, a = typed(q.from, number, lo), b = typed(q.till, number, hi), step = typed(q.step, number, stepFor(hi - lo)), stage = stages(m, r.p, d);
   const out = {
     infl: inflections(m, r, lo, hi), top: extreme(m, r, d, 1), low: extreme(m, r, d, -1), part, reach: part > 0 && part < 100 ? reach(m, r, d, part / 100, q.base) : null,
     y: list(q.x, number).filter(fits).map(x => ({ ...valueAt(m, r, x), v: m.j(x, r.p)[1], out: away(x) })), x: list(q.y, number).map(y => ({ y, at: whereIs(m, r, d, y) })),
-    act: a < b && fits(a) ? { ...actionIn(m, r, c.data, a, b), whole: actionIn(m, { ...r, root: null }, c.data, lo, hi).value, out: away(a) || away(b) } : null, step, rows: step > 0 ? schedule(m, r.p, lo, hi, step).map(z => ({ ...z, out: away(z.x) })) : null,
+    act: a < b && fits(a) ? { ...actionIn(m, r, c.data, a, b), whole: actionIn(m, { ...r, root: null }, c.data, lo, hi).value, out: away(a) || away(b) } : null, step, rows: step > 0 ? schedule(m, r.p, lo, hi, step).map(z => ({ ...z, out: away(z.x), stage: stage(z.x).kind })) : null,
   };
   memo = [r, key, out]; return out;
 }
@@ -71,7 +72,7 @@ export function drawCalc(root, c) {
   put('yx', d.y.length ? grid([X, `${Y} (${T.est})`, T.mean, T.one, T.v], d.y.map(q => [fmt(q.x) + star(q), `<b>${fmt(q.y)}</b>`, span(q.y, q.mean), span(q.y, q.one), fmt(q.v)])) + foot(d.y.some(q => q.out), T.beyond) : '');
   put('xy', d.x.length ? grid([Y, X, T.ci(X)], d.x.flatMap(q => q.at.length ? q.at.map(z => [fmt(q.y), `<b>${fmt(z.x)}</b>${star(z)}`, span(z.x, z.se)]) : [[fmt(q.y), T.nox, '']])) + foot(d.x.some(q => q.at.some(z => z.out)), T.beyond) : '');
   const A = d.act; put('act', !A ? bad(T.bad) : !Number.isFinite(A.value) ? bad(T.inf) : `<dl class="stats">${[[T.action + star(A), fmt(A.value)], [T.actci, span(A.value, A.se)], [T.actp, Number.isFinite(A.whole) && A.whole ? pct(A.value / A.whole) : '']].filter(q => q[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>${foot(A.out, T.beyond)}`);
-  put('tab', !d.rows ? bad(T.badstep) : `<div class="scroll obs" tabindex="0" role="region" aria-label="${T.h.tab(X)}"><table class="t"><thead><tr>${[X, Y, T.gain(Y), T.mean1, T.v, T.rgr, T.force, T.cum].map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${d.rows.map(q => `<tr><td>${fmt(q.x)}${star(q)}</td><td><b>${fmt(q.y)}</b></td><td>${fmt(q.gain)}</td><td>${fmt(q.mean)}</td><td>${fmt(q.v)}</td><td>${Number.isFinite(q.rgr) ? pct(q.rgr) : ''}</td><td>${fmt(q.g)}</td><td>${fmt(q.action)}</td></tr>`).join('')}</tbody></table></div>` + foot(d.rows.length > ROWS, T.cut(ROWS + 1)) + foot(d.rows.some(q => q.out), T.beyond));
+  put('tab', !d.rows ? bad(T.badstep) : `<div class="scroll obs" tabindex="0" role="region" aria-label="${T.h.tab(X)}"><table class="t"><thead><tr>${[X, Y, T.gain(Y), T.mean1, T.v + (c.rate ? ` (${esc(c.rate)})` : ''), T.rgr, c.P.st, T.force, T.cum].map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${d.rows.map(q => `<tr><td>${fmt(q.x)}${star(q)}</td><td><b>${fmt(q.y)}</b></td><td>${fmt(q.gain)}</td><td>${fmt(q.mean)}</td><td>${fmt(q.v)}</td><td>${Number.isFinite(q.rgr) ? pct(q.rgr) : ''}</td><td>${chip(q.stage, c.P.stage[q.stage])}</td><td>${fmt(q.g)}</td><td>${fmt(q.action)}</td></tr>`).join('')}</tbody></table></div><p class="small">${c.P.std}</p>` + foot(d.rows.length > ROWS, T.cut(ROWS + 1)) + foot(d.rows.some(q => q.out), T.beyond));
 }
 export function calcSheets(c, name) { // for the Excel file: the values with their intervals, and the table of growth
   const { T, X, Y, pct } = c, d = numbers(c), lim = (v, w) => w === null || w === undefined ? [null, null] : [v - w, v + w], ci = k => [`${k} (1)`, `${k} (2)`], plain = s => s.replace(/^[*†] /, ''), more = q => q.edge ? plain(T.edge) : q.out ? plain(T.beyond) : null, rows = [[name], []], heads = [0], block = (h, body) => { heads.push(rows.length); rows.push(h, ...body, []); };
@@ -81,5 +82,5 @@ export function calcSheets(c, name) { // for the Excel file: the values with the
   if (d.x.length) block([T.h.xy(X, Y), Y, X, ...ci(T.ci(X))], d.x.flatMap(q => q.at.length ? q.at.map(z => ['', q.y, z.x, ...lim(z.x, z.se), more(z)]) : [['', q.y, null, null, null, T.nox]]));
   if (d.act && Number.isFinite(d.act.value)) block([T.h.act(X), T.from, T.till, T.action, ...ci(T.actci)], [['', d.act.a, d.act.b, d.act.value, ...lim(d.act.value, d.act.se), more(d.act)]]);
   rows.push([T.note]);
-  return { calc: { rows, heads }, table: { rows: [[X, Y, T.gain(Y), T.mean1, T.v, `${T.rgr} (%)`, T.acc, T.force, T.cum], ...(d.rows ?? []).map(q => [q.x, q.y, q.gain, q.mean, q.v, q.rgr * 100, q.a, q.g, q.action])] } };
+  return { calc: { rows, heads }, table: { rows: [[X, Y, T.gain(Y), T.mean1, T.v, `${T.rgr} (%)`, T.acc, T.force, T.cum, c.P.st], ...(d.rows ?? []).map(q => [q.x, q.y, q.gain, q.mean, q.v, q.rgr * 100, q.a, q.g, q.action, c.P.stage[q.stage]])] } };
 }

@@ -8,6 +8,8 @@
 - Comparison of treatments: several columns of y (up to 10 treatments; columns with the same name are replicates). The action (area under the kinetic energy curve) of each treatment, on one chart, with standard error, 95% interval, Welch's test, pairs with Holm's adjustment and letters.
 - Mechanical quantities for the total, new and existing mass: force, momentum, kinetic energy, power, work, impulse.
 - Calculations from the curve: inflection, maximum and minimum, x at a chosen percentage, y for given x and x for given y with 95% intervals, action between two values of x, growth table at a chosen step.
+- Projection beyond the data, to an optional target point and goal, with a range tested by hiding the last measurements.
+- Data check: values in another unit, misplaced decimal points, points far from the curve, missing measurements, dates turned into days.
 - 95% confidence and prediction bands. Points can be left out of the fit and brought back.
 - For each model: parameters, standard errors, 95% confidence intervals, p-values, R2, adjusted R2, AICc, BIC, Qm and critical chi-square.
 - Input: typed, pasted, or from an Excel or CSV file.

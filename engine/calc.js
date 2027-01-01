@@ -77,3 +77,8 @@ export function schedule(m, p, lo, hi, step) {
 }
 // About ten rows, by a round number.
 export function stepFor(L) { const raw = L / 10, k = 10 ** Math.floor(Math.log10(raw)); return +([1, 2, 5, 10].find(s => s * k >= raw * .999) * k).toPrecision(6); }
+// What the curve is doing at x, by its velocity and acceleration: 'lag' and 'flat' below 5% of the highest speed within the data, before and after it; 'fall', 'up' and 'slow'.
+export function stages(m, p, c) {
+  let top = 0, at = c.lo; for (let i = 0; i <= 400; i++) { const x = c.lo + c.L * i / 400, v = abs(m.j(x, p)[1]); if (Number.isFinite(v) && v > top) { top = v; at = x; } }
+  return x => { const [, v, a] = m.j(x, p); return { share: top ? abs(v) / top : 0, kind: !(abs(v) >= .05 * top) ? x < at ? 'lag' : 'flat' : v < 0 ? 'fall' : a > 0 ? 'up' : 'slow' }; };
+}

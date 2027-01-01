@@ -1,7 +1,10 @@
 import { BY_ID, MODELS, SUMS, CURVES, PHASES, USES, sumId } from '../engine/models.js';
 import { rank, choose, context } from '../engine/fit.js';
 import { forces } from '../engine/forces.js';
-import { valueAt } from '../engine/calc.js';
+import { valueAt, inflections, reach, stages, schedule, stepFor } from '../engine/calc.js';
+import { projector, goal, sound } from '../engine/project.js';
+import { slips, units, suspects, gaps, dates, serials, dateOf } from '../engine/check.js';
+import { PROJ, CHECK, projPart, drawProj, projSheet, brief, within, per } from './projview.js';
 import { CALC, FORM, calcPart, drawCalc, calcSheets, refs as calcRefs } from './calcview.js';
 import { generate } from '../engine/generate.js';
 import { TEXT, UI, LANGS, FORCE, CURVE, meaning } from './text.js';
@@ -15,7 +18,9 @@ const $ = s => document.querySelector(s), MAX = 1000, MIN = 7, KEY = 'ppfm-data'
 const CMP = [{ color: '#15202b', dash: '9 6' }, { color: '#6d7a87', dash: '2 6' }];
 const S = { lang: 'pt', rows: [], x: '', names: [''], on: 0, all: true, at: 0, groups: [], sel: null, cmp: [], res: null, points: [], state: 'empty', done: 0, bad: 0, over: false, view: 'forces', q: 'force', mass: 'n', lo: null, hi: null, cut: null, zoom: null, pts: {}, split: false, more: false, gen: null,
   sums: [], pair: ['go', '', ''], tried: null, want: null, raw: null, fitted: null, note: '', found: null,
-  where: [], out: [], use: 'all', band: { ci: false, pi: false }, calc: FORM() }; // where: [row, column] of each point of S.points; out: the points left out of the fit, [x, y, row, column]; use: the group of models in the list; band: the 95% bands on the chart; calc: what was typed under "Calculate" // sums of curves: those in the list, the curves in the boxes (the 2nd and the 3rd may be empty), the last one tried, the one to open when ready; every fit and the points they are from; the search for the best sum (the one it suggests, the best of two, the best of three and how many of each were tried)
+  where: [], out: [], use: 'all', band: { ci: false, pi: false }, calc: FORM(),
+  unit: { x: '', y: '' }, day0: null, proj: { at: '', aim: '' } }; // the units typed; the date of x = 0, as Excel counts it, when the dates were converted; the target point and the goal of the projection
+// where: [row, column] of each point of S.points; out: the points left out of the fit, [x, y, row, column]; use: the group of models in the list; band: the 95% bands on the chart; calc: what was typed under "Calculate" // sums of curves: those in the list, the curves in the boxes (the 2nd and the 3rd may be empty), the last one tried, the one to open when ready; every fit and the points they are from; the search for the best sum (the one it suggests, the best of two, the best of three and how many of each were tried)
 const t = () => UI[S.lang], li = () => LANGS.indexOf(S.lang), name = id => TEXT[id].n[li()];
 // Each column of y is a treatment; columns with the same name are repeated plots of it. on: a column of the treatment analysed; all: every treatment on one chart, in its place, as the page opens; at: the last one the person was in.
 const label = j => S.names[j].trim() || (S.names.length > 1 ? `y${j + 1}` : 'y'), many = () => S.groups.length > 1, over = () => S.all && many(), blank = () => Array(S.names.length + 1).fill('');
@@ -65,8 +70,31 @@ function read() {
 }
 function count() {
   const T = t(), all = S.groups.reduce((n, g) => n + g.points.length, 0), away = places(S.names.map((_, j) => j), true).length;
-  $('#count').innerHTML = `<b>${many() ? T.countg(S.groups.length, all) : T.count(all)}</b>${S.bad ? ' ' + T.badcells(S.bad) : ''}${S.over ? ' ' + (S.over === 'y' ? T.overy(MAXG, MAXY) : T.over) : ''}${away ? ` ${T.outn(away)} <button type="button" class="link" id="keepall">${T.keepall}</button>` : ''}`;
+  $('#count').innerHTML = `<b>${many() ? T.countg(S.groups.length, all) : T.count(all)}</b>${S.bad ? ' ' + T.badcells(S.bad) : ''}${S.over ? ' ' + (S.over === 'y' ? T.overy(MAXG, MAXY) : T.over) : ''}${away ? ` ${T.outn(away)} <button type="button" class="link" id="keepall">${T.keepall}</button>` : ''}`; drawCheck();
 }
+// What the check of the data found (engine/check.js). Those of the fitted curve only when it belongs to the points on the page.
+let found = [];
+function inspect() {
+  const C = CHECK[S.lang], X = S.rows.map(r => r[0].trim()).filter(Boolean), out = [], day = v => new Intl.DateTimeFormat(locale(), { timeZone: 'UTC' }).format(dateOf(v)), texts = X.length > 2 && dates(X, en()), nums = X.map(number);
+  if (texts) out.push({ text: C.dates, days: true }); else if (serials(nums)) out.push({ text: C.serials(day(Math.min(...nums)), day(Math.max(...nums))), days: true });
+  const V = S.groups.map(g => places(g.cols, false)), times = f => tick(f >= 1 ? f : Math.round(1 / f)), told = new Set(), where = p => C.line(p[2] + 1, S.names.length > 1 ? esc(label(p[3] - 1)) : '');
+  for (const q of units(V.map(P => P.map(p => [p[0], p[1]])))) { told.add(q.c); out.push({ text: C.unit(esc(S.groups[q.c].name), times(q.by), q.by > 1) }); }
+  V.forEach((P, c) => { if (!told.has(c)) for (const q of slips(P)) { const p = P[q.i]; told.add(`${p[2]},${p[3]}`); out.push({ text: C.slip(where(p), esc(S.rows[p[2]][p[3]].trim()), times(q.by), q.by > 1), cell: [p[2], p[3]] }); } });
+  if (S.state === 'ok' && S.fitted === S.points) for (const q of suspects(S.res.ranked, S.points)) { const [i, j] = S.where[q.i]; if (!told.has(`${i},${j}`)) out.push({ text: C.stray(where([0, 0, i, j]), esc(S.rows[i][j].trim()), fmt(Math.abs(q.e), 3), q.e > 0), cell: [i, j] }); }
+  const seen = new Set(); S.groups.forEach((q, c) => { for (const g of gaps([...V[c], ...places(q.cols, true)])) { const k = `${g.a} ${g.b}`; if (!seen.has(k)) { seen.add(k); out.push({ text: C.gap(esc(axis('x')), fmt(g.a), fmt(g.b)) }); } } });
+  return out;
+}
+const FEW = 6;
+function drawCheck() {
+  found = S.groups.length ? inspect() : S.rows.filter(r => r[0].trim()).length > 2 ? inspect() : []; const C = CHECK[S.lang], el = $('#check'), busy = S.state === 'busy';
+  el.innerHTML = found.length ? `<h3>${C.h}</h3><ul>${found.slice(0, FEW).map(q => `<li>${q.text}${q.days ? ` <button type="button" class="link" data-days="1">${C.days}</button>` : ''}${q.cell ? ` <span><button type="button" class="link" data-see="${q.cell}">${C.see}</button> <button type="button" class="link" data-out="${q.cell}">${C.out}</button></span>` : ''}</li>`).join('')}</ul>${found.length > FEW ? `<p>${C.more(found.length - FEW)}</p>` : ''}` : !busy && S.state === 'ok' && S.fitted === S.points ? `<p>${C.ok}</p>` : '';
+}
+function toDays() { // the dates of x become days since the first one; the date itself is kept, for the projection
+  const I = S.rows.flatMap((r, i) => r[0].trim() ? [i] : []), X = I.map(i => S.rows[i][0]), D = dates(X, en()) ?? X.map(number); if (!D.every(Number.isFinite)) return;
+  const old = snap(), first = Math.min(...D), C = CHECK[S.lang]; I.forEach((i, k) => { S.rows[i][0] = cellText(+(D[k] - first).toFixed(6)); }); S.day0 = Math.floor(first);
+  if (/^(x|data|datas|date|dates|fecha|fechas|dia|day|d[ií]a)?$/i.test(S.x.trim())) { S.x = C.dayname; $('#xname').value = S.x; } S.sel = S.lo = S.hi = S.cut = null; S.proj.at = ''; widths(); drawRows(); changed(0); undo = old; toast(C.converted(day(0)), 5000);
+}
+const day = x => new Intl.DateTimeFormat(locale(), { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' }).format(dateOf(S.day0 + x));
 // Leaves a point out of the fit, or brings it back: one cell, or the whole row when no column is given. The data stay in the table.
 function toggle(i, j) {
   const r = S.rows[i], L = j ? [j] : filled(r); if (!L.length) return; const off = !L.every(k => gone(r, k)); r.off ??= r.map(() => false); L.forEach(k => { r.off[k] = off; }); undo = null;
@@ -80,15 +108,17 @@ function changed(delay = 200, fresh = false) {
   read(); count(); tint(); clearTimeout(timer); keep();
   timer = setTimeout(() => { if (!fresh && S.names.length > 1 && S.fitted === S.points && S.state === 'ok' && !fitting) { render(); together(); } else run(); }, delay);
 }
-function keep() { try { localStorage.setItem(KEY, JSON.stringify({ l: S.lang, x: S.x, y: S.names.length > 1 ? S.names : S.names[0], o: S.on, i: S.all ? undefined : 1, g: S.gen, s: S.sums, u: S.use, ...kept() })); } catch { /* private mode: the data stay on the page only */ } }
+function keep() { try { localStorage.setItem(KEY, JSON.stringify({ l: S.lang, x: S.x, y: S.names.length > 1 ? S.names : S.names[0], o: S.on, i: S.all ? undefined : 1, g: S.gen, s: S.sums, u: S.use, e: extras(), ...kept() })); } catch { /* private mode: the data stay on the page only */ } }
 const study = g => typeof g === 'string' && Object.hasOwn(SOURCE, g); // an example of the paper
-const snap = () => [S.rows.map(dup), S.x, S.names.slice(), S.gen, S.sums, S.on, S.all];
-function load(rows, x = '', y = '', g = null, sums = [], on = 0, all = true) { // y: the name of the column, or the list of them
+const extras = () => { const e = { ...(S.unit.x && { x: S.unit.x }), ...(S.unit.y && { y: S.unit.y }), ...(S.day0 !== null && { o: S.day0 }), ...(S.proj.at && { a: S.proj.at }), ...(S.proj.aim && { m: S.proj.aim }) }; return Object.keys(e).length ? e : undefined; };
+function restore(e) { const text = v => typeof v === 'string' ? v.slice(0, 16) : ''; S.unit = { x: text(e?.x), y: text(e?.y) }; S.day0 = Number.isFinite(e?.o) ? e.o : null; S.proj = { at: text(e?.a), aim: text(e?.m) }; for (const k of ['x', 'y']) $(`#unit-${k}`).value = S.unit[k]; }
+const snap = () => [S.rows.map(dup), S.x, S.names.slice(), S.gen, S.sums, S.on, S.all, extras()];
+function load(rows, x = '', y = '', g = null, sums = [], on = 0, all = true, more = undefined) { // y: the name of the column, or the list of them
   S.sums = [...new Set([...sums, g])].filter(id => BY_ID[id]?.sum); S.tried = S.sums.at(-1) ?? null; S.want = S.found = null; S.note = '';
   S.gen = TEXT[g] || g === 'thesis' || g === 'sim' || study(g) ? g : null; source = null; $('#ungen').hidden = true;
   S.names = [y].flat().slice(0, MAXY).map(n => String(n ?? '')); if (!S.names.length) S.names = ['']; S.on = S.names[on] === undefined ? 0 : +on; S.at = S.on; S.all = all; compared?.reset();
   S.over = rows.length > MAX; S.rows = rows.slice(0, MAX).map(r => Object.assign(blank().map((_, j) => String(r[j] ?? '')), { off: r.off?.slice() })); S.x = x; S.sel = null; S.cmp = []; S.lo = S.hi = S.cut = S.zoom = null; S.pts = {}; S.split = false; S.calc = { ...FORM(), part: S.calc.part, base: S.calc.base };
-  $('#xname').value = x; drawHead(); drawRows(); changed(0, true);
+  restore(more); $('#xname').value = x; drawHead(); drawRows(); changed(0, true);
 }
 
 /* fitting, in a few workers side by side, one model at a time each; typing again discards the run in progress */
@@ -153,7 +183,7 @@ const each = () => many() ? `<div class="each"><h2>${t().each}</h2><div class="s
 const saves = () => { $('#dl').disabled = over() ? !compared?.drawn() : S.state !== 'ok' && !(S.state === 'busy' && S.res); };
 function overlaid(yes) { // all the treatments on one chart, or back to one of them; what is out of view stays in the page and is drawn again for its width
   S.all = yes; $('#one').classList.toggle('all', over()); document.querySelectorAll('.each button').forEach(b => b.setAttribute('aria-pressed', b.dataset.all ? yes : !yes && S.groups[b.dataset.on].cols.includes(S.on)));
-  menu(); saves(); keep(); if (yes) compared?.overlay(); else if (S.res && S.state !== 'fail') { drawChart(); drawDetail(); }
+  menu(); saves(); keep(); if (yes) compared?.overlay(); else if (S.res && S.state !== 'fail') { drawChart(); drawDetail(); drawBrief(); }
 }
 function turn(i) { // another treatment on the page below the comparison; the model, the range and the view stay
   const g = S.groups[i], was = S.all; if (!g) return; if (was) overlaid(false); if (g.cols.includes(S.on)) return; S.on = g.cols[0]; const ids = paperIds(); if (ids) S.sel = ids[i]; S.zoom = S.want = S.tried = null; S.note = ''; read(); keep(); clearTimeout(timer); run(); $(`[data-on="${i}"]`)?.focus({ preventScroll: true });
@@ -211,7 +241,7 @@ function drawSum(busy = false, many = 0) { // what changes in the box: the boxes
   $('#sum-go').disabled = short; $('#sum-go').setAttribute('aria-busy', busy); $('#sum-all').disabled = n < needs('dl'); $('#sum-all').setAttribute('aria-busy', busy); $('#sum-say').innerHTML = busy ? (many ? `${T.testing}<span class="meter"><i style="transform:scaleX(0)"></i></span>` : T.busy) : short ? T.need(k, n) : verdict(); $('#sum-drop').hidden = !S.sums.length || busy;
 }
 function refresh(first) { // the parts of the result that a new list changes, without moving the page
-  $('#one .head').innerHTML = headline(); drawList(); drawRange(); drawChart(first); showDetail(); if (first) $('#sum-say').scrollIntoView({ block: 'nearest' }); // the answer may be below the fold of the list
+  $('#one .head').innerHTML = headline(); drawList(); drawRange(); drawChart(first); showDetail(); drawCheck(); drawBrief(); if (first) $('#sum-say').scrollIntoView({ block: 'nearest' }); // the answer may be below the fold of the list
   if (many() && S.sums.join() !== withSums) together();
 }
 function drawList() { $('.ranking .list').innerHTML = rankTable(); drawSum(); }
@@ -232,20 +262,55 @@ function headline() {
 const done = new WeakMap(); // force analysis of each fitted model over the current range, worked out when it is first needed
 const span = () => { const xs = S.points.map(p => p[0]); return [S.lo ?? Math.min(...xs), S.hi ?? Math.max(...xs)]; };
 const analyse = r => { const [lo, hi] = span(), k = `${lo} ${hi}`; if (done.get(r)?.k !== k) done.set(r, { k, v: forces(BY_ID[r.id], r.p, lo, hi) }); return done.get(r).v; };
+// The projection of the curve on the page. The trial with the last points hidden runs in a worker of its own, once for each set of points.
+const trials = new WeakMap(), TO = .25, FAR = 2; let prober = null, probing = null; // trials: the result, or null when there are too few points
+function probe() {
+  const P = S.points; if (trials.has(P) || probing === P) return; prober?.terminate(); probing = P; prober = new Worker(new URL('../engine/trial.js', import.meta.url), { type: 'module' });
+  const end = test => { trials.set(P, test ?? null); prober?.terminate(); prober = probing = null; if (P === S.points && S.state === 'ok') { drawBrief(); if (S.view === 'proj') { drawChart(); drawProj($('.detail'), projCtx()); } } };
+  prober.onmessage = ({ data }) => end(data.test); prober.onerror = () => end(null); prober.postMessage({ points: P });
+}
+const ux = () => S.unit.x.trim() || within(S.x), uy = () => S.unit.y.trim() || within(S.names[S.on]) || (study(S.gen) ? within(t().study[S.gen].y) : S.gen === 'thesis' ? 'g' : '');
+const showX = x => (ux() ? `${fmt(x)} ${esc(ux())}` : `${esc(axis('x'))} = ${fmt(x)}`) + (S.day0 === null ? '' : ` (${day(x)})`); // "20 anos", or "x = 20" without a unit
+let last = {};
+function projection() {
+  const r = get(S.sel), P = S.points, test = trials.get(P), { at: typed, aim: wish } = S.proj, key = [S.lang, typed, wish, S.day0, S.x, ux()].join('|'); if (last.r === r && last.P === P && last.test === test && last.key === key && last.res === S.res) return last.v;
+  const T = PROJ[S.lang], m = BY_ID[r.id], c = context(P), end = c.hi, nice = stepFor(c.L) >= 2 ? 1 : stepFor(c.L) / 10, usual = +(Math.ceil((end + TO * c.L) / nice - 1e-9) * nice).toPrecision(10), when = typed.trim() && S.day0 !== null ? dates([typed], en()) : null;
+  const own = !!typed.trim(), at = !own ? usual : when ? when[0] - S.day0 : number(typed), bad = Number.isNaN(at) ? T.nan : at <= end ? T.early(showX(end)) : at > end + FAR * c.L * 1.000001 ? T.far(showX(end + FAR * c.L)) : '', v = { usual, own, bad, end, test, ready: test !== undefined };
+  if (!bad) {
+    const go = projector(r, S.res.ranked, P, test, end), aim = wish.trim() ? number(wish) : null, R = reach(m, r, c, .95, 'max'), stage = stages(m, r.p, c), Q = P.slice().sort((a, b) => a[0] - b[0]);
+    Object.assign(v, { at, go, now: go(at), aim, badaim: Number.isNaN(aim), goal: aim === null || Number.isNaN(aim) ? null : goal(r, go, Q, c, end, aim, at), level: R.plateau ? R.end : null, growing: ['up', 'slow'].includes(stage(end).kind) && stage(end).share > .5, long: at - end > c.L, rows: schedule(m, r.p, end, at, stepFor((at - end) * 1.6)).map(q => go(q.x)),
+      others: sound(S.res.ranked, P).filter(q => q !== r && q.aicc - S.res.ranked[0].aicc <= 4) });
+  }
+  last = { r, P, test, key, res: S.res, v }; return v;
+}
+const projCtx = () => ({ T: PROJ[S.lang], X: axis('x'), Y: axis('y'), form: S.proj, p: projection(), fmt, pct, show: showX, name, ux: ux(), uy: uy(), rate: per(uy(), ux()), dated: S.day0 !== null, day });
+function drawBrief() {
+  const el = $('#one .brief'); if (!el) return; if (S.state !== 'ok' || over()) { el.innerHTML = ''; return; } probe();
+  const r = get(S.sel), m = BY_ID[r.id], c = context(S.points), q = stages(m, r.p, c)(c.hi), I = inflections(m, r, c.lo, c.hi), infl = I.filter(z => z.v > 0).sort((a, b) => b.v - a.v)[0] ?? I[0] ?? null, R = reach(m, r, c, .95, 'max'), last = m.f(c.hi, r.p), level = R.plateau && R.end > 0 && last <= R.end ? R.end : null;
+  el.innerHTML = brief(projCtx(), { stage: q.kind, share: q.share, infl, level, got: last / level, x95: R.at.find(z => z.x > c.hi)?.x ?? null }, found.length);
+  for (const [k, v] of [['x', within(S.x)], ['y', uy()]]) $(`#unit-${k}`).placeholder = v;
+}
 const pct = v => fixed(v * 100, 1) + (S.lang === 'es' ? '\u00a0%' : '%');
 const plain = v => fmt(v).replace(/ × 10<sup>(.*?)<\/sup>/, 'e$1');
 function ctx() {
   const m = get(S.sel), r = analyse(m), [lo, hi] = span(), end = r && Math.min(r.G.at(-1).x, hi), cut = r && S.cut !== null ? Math.max(r.G[0].x, Math.min(S.cut, end)) : end;
   return { r, T: FORCE[S.lang], ref: t().ref, refs: TEXT[m.id].r, name: name(m.id), X: axis('x'), Y: axis('y'), q: S.q, mass: S.mass, cut, fmt, plain, pct, num: tick, lo, hi, cmp: S.cmp.map((id, i) => ({ r: analyse(get(id)), name: name(id), ...CMP[i] })) };
 }
-function calcCtx() { const r = get(S.sel); return { m: BY_ID[r.id], r, data: S.points, range: context(S.points), span: span(), form: S.calc, T: CALC[S.lang], lang: S.lang, X: axis('x'), Y: axis('y'), fmt, pct, number, cellText }; }
+function calcCtx() { const r = get(S.sel); return { m: BY_ID[r.id], r, data: S.points, range: context(S.points), span: span(), form: S.calc, T: CALC[S.lang], lang: S.lang, X: axis('x'), Y: axis('y'), fmt, pct, number, cellText, P: PROJ[S.lang], rate: per(uy(), ux()) }; }
 // the 95% bands ticked below the chart, the wider one first
 const bands = r => !r.root ? [] : ['pi', 'ci'].filter(k => S.band[k]).map(k => { const m = BY_ID[r.id], seen = new Map(), at = x => { if (!seen.has(x)) { const v = valueAt(m, r, x), w = k === 'ci' ? v.mean : v.one; seen.set(x, w === null ? [NaN, NaN] : [v.y - w, v.y + w]); } return seen.get(x); }; return { kind: k, name: t()[k + '95'], lo: x => at(x)[0], hi: x => at(x)[1] }; });
 const chartBox = () => { const w = $('.plot')?.clientWidth || 760, W = Math.max(340, Math.min(1000, w)); return { W, H: Math.round(S.view === 'forces' ? Math.max(460, Math.min(680, W * .84)) : Math.max(300, Math.min(560, W * .64))) }; };
 const chartData = () => {
-  const r = get(S.sel);
+  const r = get(S.sel); if (S.view === 'proj') return projData(r);
   return { points: S.points, out: S.out, bands: S.view === 'forces' ? [] : bands(r), refs: S.view === 'calc' ? calcRefs(calcCtx()) : [], main: curve(r), name: name(r.id), cmp: S.cmp.map((id, i) => ({ f: curve(get(id)), name: name(id), ...CMP[i] })), xName: axis('x'), yName: axis('y'), num: tick };
 };
+function projData(r) {
+  const T = PROJ[S.lang], p = projection(), base = { points: S.points, out: S.out, bands: [], refs: [], main: curve(r), name: name(r.id), cmp: [], xName: axis('x'), yName: axis('y'), num: tick }; if (p.bad) return base;
+  const q = p.now, w = p.ready && q.w !== null ? q.w : 0, ys = S.points.map(z => z[1]), a = Math.min(...ys), b = Math.max(...ys), most = .5 * (b - a), seen = new Map(), at = x => { if (!seen.has(x)) { const z = p.go(x); seen.set(x, [z.from, z.to]); } return seen.get(x); };
+  return { ...base, end: p.end, to: p.at, dot: [p.at, q.y], goal: p.goal ? { y: p.aim, label: `${T.goal}: ${plain(p.aim)}` } : null, refs: [{ x: p.at, label: S.day0 === null ? tick(+p.at.toPrecision(6)) : day(p.at) }],
+    frame: [[p.at, q.y], [p.at, Math.max(w ? q.from : q.y, Math.min(a, q.y) - most)], [p.at, Math.min(q.y + w, Math.max(b, q.y) + most)], ...(p.goal && Math.abs(p.aim - (a + b) / 2) < 2 * (b - a) ? [[p.end, p.aim]] : [])],
+    bands: w ? [{ kind: 'pj', name: T.range, lo: x => x < p.end ? NaN : at(x)[0], hi: x => x < p.end ? NaN : at(x)[1] }] : [], good: p.others.map(z => ({ id: z.id, f: curve(z) })), line: T.line };
+}
 // Points on the chart: all of them at first. The boxes below the chart change it, for each view.
 const view = () => analyse(get(S.sel)).multi ? S.zoom : null, picked = () => S.pts[view() ?? 'whole'] ?? new Set((analyse(get(S.sel)).points ?? []).map(q => q.id));
 const forceData = () => { const T = FORCE[S.lang]; return { ...chartData(), pts: picked(), r: analyse(get(S.sel)), short: T.short, nth: T.nth, zoom: view(), force: T.gforce, label: T.main(name(S.sel)) }; };
@@ -266,11 +331,11 @@ function partsRows() { // for Excel: the total and each curve along the range
 }
 const showing = () => S.view === 'forces' && !!analyse(get(S.sel)); // the forces chart can be drawn
 function drawChart(first) {
-  const r = get(S.sel), c = chartData(), D = splits() ? partsData() : null, F = !D && showing(), out = D ? partsChart({ ...D, ...chartBox() }) : F ? forceChart({ ...forceData(), ...chartBox() }) : mainChart({ ...c, ...chartBox(), others: S.res.ranked.filter(q => q.id !== S.sel && !S.cmp.includes(q.id)).map(q => ({ id: q.id, f: curve(q) })), label: t().chart(name(r.id)) });
+  const r = get(S.sel), c = chartData(), D = splits() ? partsData() : null, F = !D && showing(), out = D ? partsChart({ ...D, ...chartBox() }) : F ? forceChart({ ...forceData(), ...chartBox() }) : mainChart({ ...c, ...chartBox(), others: c.good ?? (S.view === 'proj' ? [] : S.res.ranked.filter(q => q.id !== S.sel && !S.cmp.includes(q.id)).map(q => ({ id: q.id, f: curve(q) }))), label: (S.view === 'proj' ? PROJ[S.lang] : t()).chart(name(r.id)) });
   $('.plot').innerHTML = out.svg + '<div class="tip"></div>'; $('.plot').classList.toggle('draw', !!first);
-  drawZoom(F); drawPicks(F ? out.all : []); $('.plot + .legend').innerHTML = D ? legend({ name: D.total, cmp: [...D.parts, ...D.cmp] }) : F ? forceKey(c) : legend(c, true); $('.range').hidden = S.view === 'fit'; drawBands(!D && !F, r);
+  drawZoom(F); drawPicks(F ? out.all : []); $('.plot + .legend').innerHTML = D ? legend({ name: D.total, cmp: [...D.parts, ...D.cmp] }) : F ? forceKey(c) : S.view === 'proj' ? projKey(c) : legend(c, true); $('.range').hidden = S.view === 'fit' || S.view === 'proj'; drawBands(!D && !F && S.view !== 'proj', r);
   const b = $('#split'); b.hidden = phasesOf(S.sel) < 2; b.textContent = t().parts[D ? 'hide' : 'show']; $('.shares').hidden = !D; $('.shares').innerHTML = D ? sharesTable(D) : '';
-  D ? hoverParts(out, D) : F ? hoverForces(out) : hover(out.s, out.m, r);
+  D ? hoverParts(out, D) : F ? hoverForces(out) : S.view === 'proj' ? hoverProj(out.s, out.m) : hover(out.s, out.m, r);
 }
 function drawBands(on, r) {
   const el = $('.bands'); el.hidden = !on || S.view === 'forces'; if (el.hidden) return;
@@ -302,8 +367,21 @@ function legend(c, others) {
   const key = (st, n) => `<li><svg viewBox="0 0 28 10" aria-hidden="true"><path d="M2 5h24" fill="none" stroke-linecap="round" ${st}/></svg>${esc(n)}</li>`;
   return key(`stroke="${RED}" stroke-width="3"`, c.name) + c.cmp.map(q => key(`stroke="${q.color}" stroke-width="2.25" stroke-dasharray="${q.dash}"`, q.name)).join('') + (others ? key('stroke="var(--faint)" stroke-width="1.5"', t().others) + crossKey() : '');
 }
+function projKey(c) {
+  const T = PROJ[S.lang], key = (d, n) => `<li><svg viewBox="0 0 28 10" aria-hidden="true">${d}</svg>${esc(n)}</li>`, line = (c, w, d = '') => `<path d="M2 5h24" fill="none" stroke="${c}" stroke-width="${w}" stroke-dasharray="${d}"/>`; if (!c.to) return legend(c);
+  return key(line(RED, 3), c.name) + key(line(RED, 3, '6 4'), T.line) + (c.bands.length ? key('<path d="M0 0h28v10H0z" fill="#dbe8f4"/>', T.range) : '') + (c.good.length ? key(line('var(--faint)', 1.5), T.good) : '') + crossKey();
+}
+function hoverProj(s, m) { // at any x: the curve within the data, and the projection with its range after them
+  const svg = $('.plot svg'), tip = $('.tip'), cross = svg.querySelector('.cross'), [, , W, H] = svg.getAttribute('viewBox').split(' ').map(Number), p = projection(), f = curve(get(S.sel)), lo = Math.min(...S.points.map(q => q[0])); if (p.bad) return;
+  svg.onpointerleave = () => { tip.classList.remove('on'); cross.innerHTML = ''; };
+  svg.onpointermove = e => {
+    const b = svg.getBoundingClientRect(), k = b.width / W, x = Math.max(lo, Math.min(p.at, s.x0 + ((e.clientX - b.left) / k - m.l) / (W - m.l - m.r) * (s.x1 - s.x0))), q = x > p.end ? p.go(x) : { y: f(x), w: null }, X = s.sx(x), Y = s.sy(q.y); if (!Number.isFinite(q.y)) return svg.onpointerleave();
+    cross.innerHTML = `<line class="c-cross" x1="${X}" x2="${X}" y1="${m.t}" y2="${H - m.b}"/><circle cx="${X}" cy="${Y}" r="5" fill="#fff" stroke="${RED}" stroke-width="2.5"/>`;
+    tip.innerHTML = `${showX(x)}<br>${esc(axis('y'))}: <b>${fmt(q.y)}</b>${p.ready && q.w !== null ? `<br>${PROJ[S.lang].range}: <b>${fmt(q.from)} ; ${fmt(q.to)}</b>` : ''}`; place(tip, X * k, Y * k, b);
+  };
+}
 function drawDetail() {
-  if (S.view === 'fit') return drawResid(); if (S.view === 'calc') return drawCalc($('.detail'), calcCtx());
+  if (S.view === 'fit') return drawResid(); if (S.view === 'calc') return drawCalc($('.detail'), calcCtx()); if (S.view === 'proj') return drawProj($('.detail'), projCtx());
   const l = $('.detail .legend'); if (l) l.innerHTML = legend(chartData()).replace(RED, 'var(--blue)'); drawForces($('.detail'), ctx());
 }
 function showDetail() { $('.detail').innerHTML = detail(); drawDetail(); }
@@ -354,8 +432,8 @@ function detail() {
   const T = t(), r = get(S.sel), x = TEXT[r.id], l = li(), num = (v, d) => `<td>${fmt(v, d)}</td>`, tiny = 1e-6 * Math.max(...S.points.map(p => Math.abs(p[1]))); // below this a residual is rounding, shown as 0
   return `<h2>${name(r.id)}</h2><p>${x.d[l]}${r.twins.length ? ' ' + T.twin(r.twins.map(name).join(', ')) : ''}</p>${r.flags.map(f => `<p class="warn">${T.flag[f]}</p>`).join('')}
   <div class="eq"><div class="scroll" tabindex="0" role="region" aria-label="y, ${name(r.id)}">${mathml(x.tex, true)}</div><button type="button" class="btn ghost" id="latex">${T.latex}</button></div>
-  <div class="seg main" role="group" aria-label="${FORCE[S.lang].view}">${['forces', 'calc', 'fit'].map(v => `<button type="button" data-view="${v}" aria-pressed="${v === S.view}">${v === 'calc' ? CALC[S.lang].tab : FORCE[S.lang][v]}</button>`).join('')}</div>
-  ${S.view === 'forces' ? forcesPart(ctx()) : S.view === 'calc' ? calcPart(calcCtx()) : fitPart(r, x, l, num, tiny)}`;
+  <div class="seg main" role="group" aria-label="${FORCE[S.lang].view}">${['forces', 'calc', 'proj', 'fit'].map(v => `<button type="button" data-view="${v}" aria-pressed="${v === S.view}">${v === 'calc' ? CALC[S.lang].tab : v === 'proj' ? PROJ[S.lang].tab : FORCE[S.lang][v]}</button>`).join('')}</div>
+  ${S.view === 'forces' ? forcesPart(ctx()) : S.view === 'calc' ? calcPart(calcCtx()) : S.view === 'proj' ? projPart(projCtx()) : fitPart(r, x, l, num, tiny)}`;
 }
 function fitPart(r, x, l, num, tiny) {
   const T = t(), q = r.chi === null ? null : r.pred.every(v => v > 0) ? (r.qm <= r.chi ? 'yes' : 'no') : 'na';
@@ -369,7 +447,7 @@ function render(first) {
   const el = $('#one'), T = t(), h = many() ? 'h2' : 'h1'; $('#result').classList.remove('busy'); if (!many()) compared?.hide(); $('#gen').disabled = !(source ?? S).res; el.classList.toggle('all', over()); saves(); menu();
   const say = (title, p) => { el.innerHTML = `${each()}<div class="blank"><${h}>${title}</${h}><p>${p}</p></div>`; };
   if (S.res && S.state !== 'fail') {
-    el.innerHTML = `${each()}<div class="head">${headline()}</div><div class="top"><figure><p class="lead2"></p><div class="views"><div class="zoom" hidden></div><button type="button" class="btn ghost" id="split" hidden></button></div><div class="plot"></div><ul class="legend"></ul><div class="bands" hidden></div><div class="shares" hidden></div><fieldset class="pts" hidden></fieldset><div class="range"></div></figure><div class="ranking"><section class="sum" aria-label="${T.sum.h}">${sumBox()}</section><div class="list">${rankTable()}</div></div><section class="detail">${detail()}</section></div>`; drawSum(); drawRange(); drawChart(first); drawDetail();
+    el.innerHTML = `${each()}<div class="head">${headline()}</div><div class="brief" role="group" aria-label="${PROJ[S.lang].brief}"></div><div class="top"><figure><p class="lead2"></p><div class="views"><div class="zoom" hidden></div><button type="button" class="btn ghost" id="split" hidden></button></div><div class="plot"></div><ul class="legend"></ul><div class="bands" hidden></div><div class="shares" hidden></div><fieldset class="pts" hidden></fieldset><div class="range"></div></figure><div class="ranking"><section class="sum" aria-label="${T.sum.h}">${sumBox()}</section><div class="list">${rankTable()}</div></div><section class="detail">${detail()}</section></div>`; drawSum(); drawRange(); drawChart(first); drawDetail(); drawCheck(); drawBrief();
   } else if (S.state === 'busy') el.innerHTML = `${each()}<div aria-busy="true"><${h}>${T.working}</${h}><div class="meter"><i style="transform:scaleX(0)"></i></div><div class="top skel"><i style="height:420px"></i><i style="height:420px"></i></div></div>`;
   else if (S.state === 'few') say(T.few, T.fewd(S.points.length)); else if (S.state === 'flat') say(T.flat, T.flatd); else if (S.state === 'fail') say(T.fail, T.faild); else say(T.empty, T.emptyd);
   if (over()) compared?.overlay();
@@ -388,7 +466,7 @@ function setRange() {
 }
 function pick(id) { // keeps the page where it is and the focus on the chosen row
   if (id === S.sel) return; S.sel = id; if (BY_ID[id].sum || S.found?.id === id) { S.tried = id; S.note = ''; } S.zoom = null; S.cmp = S.cmp.filter(c => c !== id);
-  drawList(); drawRange(); drawChart(); showDetail(); $(`tr[data-id=${id}] button`).focus({ preventScroll: true });
+  drawList(); drawRange(); drawChart(); showDetail(); drawBrief(); $(`tr[data-id=${id}] button`).focus({ preventScroll: true });
 }
 
 /* output */
@@ -425,23 +503,23 @@ async function xlsx() {
     { name: N.models, rows: [['#', T.model, T.st.np, T.st.r2, T.st.r2adj, T.st.sse, T.st.rmse, T.st.aicc, T.delta, T.st.bic, T.st.qm, T.st.chi], ...S.res.ranked.map(q => [q.place, name(q.id), q.np, q.r2, q.r2adj, q.sse, q.rmse, q.aicc, q.delta, q.bic, q.qm, q.chi])] },
     { name: N.pars, rows: [[T.model, T.par, '', T.est, T.se, ...ci(T.ci), T.pv], ...S.res.ranked.flatMap(q => TEXT[q.id].p.map((p, i) => [name(q.id), strip(p[0]), meaning(q.id, q.p, i)[l], q.p[i], q.se?.[i], q.lo?.[i], q.hi?.[i], q.pv?.[i]]))] },
     { name: N.curve, rows: [[X, `${Y} (${name(r.id)})`, ...ci(T.ci95), ...ci(T.pi95)], ...Array.from({ length: 201 }, (_, i) => { const v = valueAt(m, r, lo + (hi - lo) * i / 200); return [v.x, ok(v.y), ...lim(v.y, v.mean), ...lim(v.y, v.one)]; })] },
-    { name: N.growth, ...C.table }, { name: N.calc, ...C.calc }, ...(analyse(r) ? [{ name: N.forces, rows: forceRows(ctx()), heads: [0] }] : []),
+    { name: N.growth, ...C.table }, { name: N.calc, ...C.calc }, ...(projection().bad ? [] : [{ name: PROJ[S.lang].to, ...projSheet(projCtx()) }]), ...(analyse(r) ? [{ name: N.forces, rows: forceRows(ctx()), heads: [0] }] : []),
   ];
   save(await (await import('./planilha.js')).write(sheets), `ppfm-${S.sel}.xlsx`);
 }
 const b64 = { enc: s => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), dec: s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))) };
 const ACTIONS = {
   png: () => savePng(figure(), `${file()}.png`), svg: () => save(new Blob([figure()], { type: 'image/svg+xml' }), `${file()}.svg`), csv: () => save(new Blob([csv()], { type: 'text/csv;charset=utf-8' }), over() || showing() ? `${file()}.csv` : 'ppfm.csv'), print: () => window.print(),
-  xlsx, link: () => copy(`${location.origin}${location.pathname}?lang=${S.lang}#d=${b64.enc(JSON.stringify({ x: S.x, y: S.names.length > 1 ? S.names : S.names[0], g: S.gen ?? undefined, s: S.sums.length ? S.sums : undefined, u: S.use === 'all' ? undefined : S.use, ...(S.names.length > 1 || kept().f ? { o: S.on, i: S.all ? undefined : 1, f: kept().f, r: kept().rows.map(r => r.map(c => Number.isFinite(number(c)) ? number(c) : null)) } : { p: S.points.flat() }) }))}`),
+  xlsx, link: () => copy(`${location.origin}${location.pathname}?lang=${S.lang}#d=${b64.enc(JSON.stringify({ x: S.x, y: S.names.length > 1 ? S.names : S.names[0], g: S.gen ?? undefined, s: S.sums.length ? S.sums : undefined, u: S.use === 'all' ? undefined : S.use, e: extras(), ...(S.names.length > 1 || kept().f ? { o: S.on, i: S.all ? undefined : 1, f: kept().f, r: kept().rows.map(r => r.map(c => Number.isFinite(number(c)) ? number(c) : null)) } : { p: S.points.flat() }) }))}`),
 };
 
 /* language and events */
 function setLang(l, redraw = true) {
-  const was = en(); S.lang = l; for (const rows of [S.rows, source?.back[0], undo?.[0]]) rows?.forEach(r => r.forEach((c, j) => { r[j] = rewrite(c, was, en()); })); // the numbers already in the table change their decimal mark too
+  const was = en(); S.lang = l; for (const rows of [S.rows, source?.back[0], undo?.[0]]) rows?.forEach(r => r.forEach((c, j) => { r[j] = rewrite(c, was, en()); })); for (const k of ['at', 'aim']) if (!Number.isNaN(parse(S.proj[k], was))) S.proj[k] = rewrite(S.proj[k], was, en()); // the numbers already in the table change their decimal mark too
   try { localStorage.setItem('ppfm-lang', l); } catch { /* not kept in private mode */ }
   const T = t(); document.documentElement.lang = locale(); document.title = T.title; document.querySelectorAll('[data-t]').forEach(e => { e.textContent = e.dataset.t.split('.').reduce((o, k) => o[k], T); });
   $('#langs').setAttribute('aria-label', T.lang); document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === l)); $('#dl').textContent = T.dl; $('#a11y').href = 'acessibilidade.html' + (l === 'pt' ? '' : '#' + l);
-  $('#xname').placeholder = 'x'; $('#xname').setAttribute('aria-label', T.xname);
+  $('#xname').placeholder = 'x'; $('#xname').setAttribute('aria-label', T.xname); for (const k of ['x', 'y']) { $(`#unit-${k}`).setAttribute('aria-label', PROJ[l]['u' + k]); } $('#units legend').textContent = PROJ[l].units;
   const ex = $('#examples').value; $('#examples').innerHTML = `<option value="">${T.choose}</option>` + EXAMPLES.map(([k, d], i) => study(k) ? '' : `<option value="${i}">${k === 'thesis' ? T.sexes : T.sheet(k, d.length)}</option>`).join('') + `<optgroup label="${T.paper}">${EXAMPLES.map(([k], i) => study(k) ? `<option value="${i}">${T.study[k].n}</option>` : '').join('')}</optgroup>`; $('#examples').value = ex;
   menu();
   if (redraw) { drawHead(); drawRows(); count(); render(); if (many() && compared) together(); }
@@ -458,8 +536,13 @@ function take(rows, a, L) { // a: the column of x; L: those of y
   const num = v => typeof v === 'number', from = rows.findIndex(r => num(r[a.i]) && L.some(q => num(r[q.i]))), d = from < 0 ? [] : rows.slice(from).map(r => [a, ...L].map(q => typed(r[q.i]))).filter(r => r.some(c => c.trim()));
   $('#examples').value = ''; undo = null; load(d, a.name.slice(0, 40), L.map(q => q.name.slice(0, 40))); toast(t().file.got(d.length, fileName));
 }
+function dated(rows) { // a column of dates written as text: in the number Excel uses for them, so that it can be x
+  const w = Math.max(0, ...rows.map(r => r.length)), out = rows.map(r => r.slice());
+  for (let c = 0; c < w; c++) { const I = rows.flatMap((r, i) => typeof r[c] === 'string' && dates([r[c]]) ? [i] : []), D = I.length > 2 && dates(I.map(i => rows[i][c]), en()); if (D) I.forEach((i, k) => { out[i][c] = D[k]; }); }
+  return out;
+}
 async function showSheet(i, first) {
-  const T = t().file, { columns } = await import('./planilha.js'), rows = await sheets[i].rows(), cols = columns(rows), from = cols.length > 2 && rows.filter(r => typeof r[cols[0].i] === 'number').every((r, k) => r[cols[0].i] === k + 1) && !cols[0].name ? 1 : 0; // a first column with no name that only numbers the rows is not x
+  const T = t().file, { columns } = await import('./planilha.js'), rows = dated(await sheets[i].rows()), cols = columns(rows), from = cols.length > 2 && rows.filter(r => typeof r[cols[0].i] === 'number').every((r, k) => r[cols[0].i] === k + 1) && !cols[0].name ? 1 : 0; // a first column with no name that only numbers the rows is not x
   if (first && sheets.length === 1 && cols.length === 2) return take(rows, cols[0], [cols[1]]);
   const say = c => `${esc(c.name || T.col(c.letter))} (${c.name ? c.letter + ', ' : ''}${T.n(c.n)})`;
   $('#file-sheet').innerHTML = sheets.map((s, k) => `<option value="${k}"${k === i ? ' selected' : ''}>${esc(s.name)}</option>`).join(''); $('#file-sheet').parentElement.hidden = sheets.length < 2;
@@ -472,7 +555,7 @@ async function openFile(f) {
   if (!f) return; fileName = f.name;
   try {
     const F = await import('./planilha.js'); sheets = await F.open(f, parse); let at = 0;
-    for (let i = 0; i < Math.min(sheets.length, 30); i++) if (F.columns(await sheets[i].rows()).length > 1) { at = i; break; } // the first sheet with data
+    for (let i = 0; i < Math.min(sheets.length, 30); i++) if (F.columns(dated(await sheets[i].rows())).length > 1) { at = i; break; } // the first sheet with data
     if (!sheets.length) throw Error('empty'); await showSheet(at, true);
   } catch (e) { toast(t().file[e.message === 'xls' ? 'xls' : 'bad'], 6000); }
 }
@@ -502,7 +585,12 @@ $('#ungen').onclick = () => { load(...source.back); $('#gen').focus(); };
 let undo = null; // Ctrl+Z right after clearing brings the data back
 document.addEventListener('keydown', e => { if (undo && (e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); const u = undo; undo = null; load(...u); } });
 $('#menu').onclick = e => { const b = e.target.closest('[data-do]'); if (b) { $('#menu').hidePopover(); ACTIONS[b.dataset.do](); } };
-const renamed = () => { if (S.state === 'ok') { drawRange(); drawChart(); showDetail(); } };
+const renamed = () => { if (S.state === 'ok') { drawRange(); drawChart(); showDetail(); drawBrief(); } };
+$('#units').oninput = e => { const k = e.target.dataset.unit; S.unit[k] = e.target.value; keep(); if (S.state === 'ok') { showDetail(); drawBrief(); } };
+$('#check').onclick = e => {
+  const { see, out, days } = e.target.dataset; if (days) return toDays(); if (out) { toggle(...out.split(',').map(Number)); return $('#count').scrollIntoView({ block: 'nearest' }); } if (!see) return;
+  const [i, j] = see.split(','), cell = $(`#rows input[data-r="${i}"][data-c="${j}"]`); cell?.scrollIntoView({ block: 'center', inline: 'nearest' }); cell?.focus({ preventScroll: true }); cell?.select();
+};
 $('#xname').oninput = e => { S.x = e.target.value; renamed(); }; $('#xname').onchange = () => { keep(); widths(); if (many()) together(); };
 const head = $('.grid thead');
 head.addEventListener('input', e => { const j = e.target.dataset.y; if (j) { S.names[j] = e.target.value; undo = null; if (+j === S.on) renamed(); } });
@@ -537,7 +625,7 @@ document.querySelector('.grid').addEventListener('paste', e => {
   const r = +(e.target.dataset.r ?? 0), wide = g.some(q => q.length > 1), text = v => !!v && Number.isNaN(number(v)), first = g[0]; let c = +(e.target.dataset.c ?? (e.target.dataset.y === undefined ? 0 : +e.target.dataset.y + 1));
   if (wide && c < 2) c = 0; // the whole table; from the 2nd y on, the columns go where they are pasted
   const names = g.length > 1 && (first.every(text) || (first.length > 2 && (text(first[0]) || (!first[0] && first.some(text))))) ? g.shift() : null; // treatments may be named by numbers, such as doses
-  if (wide && !c && r === 0) { S.rows = []; S.names = ['']; S.on = S.at = 0; S.all = true; S.gen = source = S.sel = S.lo = S.hi = S.cut = S.zoom = S.tried = S.want = S.found = null; S.cmp = []; S.sums = []; S.note = ''; S.pts = {}; S.split = false; $('#ungen').hidden = true; compared?.reset(); } // a full paste at the top replaces what was there
+  if (wide && !c && r === 0) { S.rows = []; S.names = ['']; S.on = S.at = 0; S.all = true; S.gen = source = S.sel = S.lo = S.hi = S.cut = S.zoom = S.tried = S.want = S.found = null; S.cmp = []; S.sums = []; S.note = ''; S.pts = {}; S.split = false; restore(); $('#ungen').hidden = true; compared?.reset(); } // a full paste at the top replaces what was there
   const width = Math.max(...g.map(q => q.reduce((n, v, j) => v ? j + 1 : n, 1)), wide ? 2 : 1), K = Math.min(MAXY, Math.max(S.names.length, c + width - 1)); S.over = r + g.length > MAX || (c + width - 1 > MAXY && 'y');
   while (S.names.length < K) S.names.push(''); S.rows.forEach(q => { while (q.length <= K) q.push(''); });
   if (names) { if (!c) S.x = names[0]; for (let j = Math.max(1, c); j <= K && j < c + width; j++) S.names[j - 1] = names[j - c] || (j > Math.max(1, c) ? S.names[j - 2] : ''); $('#xname').value = S.x; } // a blank name after another one: cells merged in Excel over the plots of a treatment
@@ -545,6 +633,7 @@ document.querySelector('.grid').addEventListener('paste', e => {
   $('#examples').value = ''; drawHead(); drawRows(); changed(0);
 });
 $('#result').addEventListener('click', e => {
+  if (e.target.id === 'to-check') { $('#check').scrollIntoView({ block: 'center' }); return $('#check button')?.focus({ preventScroll: true }); }
   if (e.target.id === 'latex') return copy(TEXT[S.sel].tex.replace(/′/g, "'").replace(/″/g, "''"));
   if (e.target.id === 'r-reset') { S.lo = S.hi = S.cut = null; drawRange(); drawChart(); showDetail(); return $('#r-hi').focus({ preventScroll: true }); }
   if (e.target.id === 'sum-go') { if (e.target.getAttribute('aria-busy') !== 'true') addSum(); return; }
@@ -565,6 +654,7 @@ $('#result').addEventListener('click', e => {
   else if (e.target.cellIndex !== 5) pick(tr.dataset.id);
 });
 $('#result').addEventListener('input', e => { const k = e.target.dataset.calc; if (k && k !== 'base') { S.calc[k] = e.target.value; drawCalc($('.detail'), calcCtx()); if (k === 'part') drawChart(); } });
+$('#result').addEventListener('input', e => { const k = e.target.dataset.proj; if (k) { S.proj[k] = e.target.value; keep(); drawProj($('.detail'), projCtx()); drawChart(); drawBrief(); } });
 $('#result').addEventListener('input', e => { // how far the action is added
   if (e.target.id !== 'cut') return; const r = analyse(get(S.sel)), i = +e.target.value; S.cut = i >= 3000 ? null : r.G[i].x;
   const c = ctx(); $('#cut-x').innerHTML = fmt(c.cut); e.target.setAttribute('aria-valuetext', `${c.X} = ${plain(c.cut)}`); $('#action').innerHTML = actionPart(c); drawForces($('.detail'), c, 'ke');
@@ -586,7 +676,7 @@ const ask = new URLSearchParams(location.search).get('lang') ?? saved('ppfm-lang
 setLang(LANGS.includes(ask) ? ask : 'en', false);
 let start = null; const back = (rows, d) => { if (USES[d.u]) S.use = d.u; for (const [i, j] of Array.isArray(d.f) ? d.f : []) if (rows[i]) (rows[i].off ??= rows[i].map(() => false))[j] = true; return rows; }; // the group of models and the cells left out of the fit
 try {
-  if (location.hash.startsWith('#d=')) { const d = JSON.parse(b64.dec(location.hash.slice(3))), p = d.p?.map(Number), y = Array.isArray(d.y) ? d.y : String(d.y ?? ''), R = d.r ? d.r.map(r => r.map(v => v === null ? '' : Number(v))) : p.every(Number.isFinite) && Array.from({ length: p.length / 2 }, (_, i) => [p[2 * i], p[2 * i + 1]]); if (R && !R.flat().some(Number.isNaN)) start = [back(R.map(r => r.map(cellText)), d), String(d.x ?? ''), y, d.g, d.s, d.o, !d.i]; history.replaceState(null, '', location.pathname + location.search); }
-  else { const d = JSON.parse(saved(KEY)); if (d?.rows?.length) start = [back(d.rows.map(r => r.map(c => rewrite(String(c ?? ''), d.l === 'en', en()))), d), d.x, d.y, d.g, d.s, d.o, !d.i]; }
+  if (location.hash.startsWith('#d=')) { const d = JSON.parse(b64.dec(location.hash.slice(3))), p = d.p?.map(Number), y = Array.isArray(d.y) ? d.y : String(d.y ?? ''), R = d.r ? d.r.map(r => r.map(v => v === null ? '' : Number(v))) : p.every(Number.isFinite) && Array.from({ length: p.length / 2 }, (_, i) => [p[2 * i], p[2 * i + 1]]); if (R && !R.flat().some(Number.isNaN)) start = [back(R.map(r => r.map(cellText)), d), String(d.x ?? ''), y, d.g, d.s, d.o, !d.i, d.e]; history.replaceState(null, '', location.pathname + location.search); }
+  else { const d = JSON.parse(saved(KEY)); if (d?.rows?.length) start = [back(d.rows.map(r => r.map(c => rewrite(String(c ?? ''), d.l === 'en', en()))), d), d.x, d.y, d.g, d.s, d.o, !d.i, d.e]; }
 } catch { /* broken link or storage: open the example */ }
 if (start) load(...start); else { $('#examples').value = '0'; openExample(0); }
