@@ -40,3 +40,5 @@ export function goal(r, project, P, data, end, aim, by) {
   const last = P.at(-1)[1], up = aim >= last || (last >= P[0][1] && !falling(P)), q = project(by), side = (q.y - aim) * (up ? 1 : -1), meets = whereIs(BY_ID[r.id], r, data, aim), met = meets.find(z => z.x > end) ?? meets[0] ?? null;
   return { up, ...q, side, state: q.w === null ? null : abs(side) <= q.w ? 'near' : side > 0 ? 'ahead' : 'late', met: met && { x: met.x, done: met.x <= end } };
 }
+// "4.508" typed in Portuguese or Spanish: is it 4508 (big) or 4.508 (v)? The one nearer in size to the largest of the data, L.
+export const bigger = (v, big, L) => { const hi = max(...L.map(abs)), far = z => abs(Math.log(abs(z) / hi)); return Number.isNaN(v) || far(big) < far(v); };

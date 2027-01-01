@@ -2,7 +2,7 @@ import { BY_ID, MODELS, SUMS, CURVES, PHASES, USES, sumId } from '../engine/mode
 import { rank, choose, context } from '../engine/fit.js';
 import { forces } from '../engine/forces.js';
 import { valueAt, inflections, reach, stages, schedule, stepFor } from '../engine/calc.js';
-import { projector, goal, sound } from '../engine/project.js';
+import { projector, goal, sound, bigger } from '../engine/project.js';
 import { slips, units, suspects, gaps, dates, serials, dateOf } from '../engine/check.js';
 import { PROJ, CHECK, projPart, drawProj, projSheet, brief, within, per } from './projview.js';
 import { CALC, FORM, calcPart, drawCalc, calcSheets, rateData, refs as calcRefs } from './calcview.js';
@@ -272,12 +272,17 @@ function probe() {
 const ux = () => S.unit.x.trim() || within(S.x), uy = () => S.unit.y.trim() || within(S.names[S.on]) || (study(S.gen) ? within(t().study[S.gen].y) : S.gen === 'thesis' ? 'g' : '');
 const showX = x => (ux() ? `${fmt(x)} ${esc(ux())}` : `${esc(axis('x'))} = ${fmt(x)}`) + (S.day0 === null ? '' : ` (${day(x)})`); // "20 anos", or "x = 20" without a unit
 let last = {};
+// The target point and the goal: "4.508" in Portuguese and Spanish may be 4508, as the page itself writes it.
+function sized(s, L) {
+  const v = number(s); if (en() || !/^[+-]?[1-9]\d{0,2}(\.\d{3})+$/.test(s.trim())) return v; const big = Number(s.trim().replace(/\./g, ''));
+  return bigger(v, big, L) ? big : v;
+}
 function projection() {
   const r = get(S.sel), P = S.points, test = trials.get(P), { at: typed, aim: wish } = S.proj, key = [S.lang, typed, wish, S.day0, S.x, ux()].join('|'); if (last.r === r && last.P === P && last.test === test && last.key === key && last.res === S.res) return last.v;
   const T = PROJ[S.lang], m = BY_ID[r.id], c = context(P), end = c.hi, nice = stepFor(c.L) >= 2 ? 1 : stepFor(c.L) / 10, usual = +(Math.ceil((end + TO * c.L) / nice - 1e-9) * nice).toPrecision(10), when = typed.trim() && S.day0 !== null ? dates([typed], en()) : null;
-  const own = !!typed.trim(), at = !own ? usual : when ? when[0] - S.day0 : number(typed), bad = Number.isNaN(at) ? T.nan : at <= end ? T.early(showX(end)) : at > end + FAR * c.L * 1.000001 ? T.far(showX(end + FAR * c.L)) : '', v = { usual, own, bad, end, test, ready: test !== undefined };
+  const own = !!typed.trim(), at = !own ? usual : when ? when[0] - S.day0 : sized(typed, P.map(p => p[0])), bad = Number.isNaN(at) ? T.nan : at <= end ? T.early(showX(end)) : at > end + FAR * c.L * 1.000001 ? T.far(showX(end + FAR * c.L)) : '', v = { usual, own, bad, end, test, ready: test !== undefined };
   if (!bad) {
-    const go = projector(r, S.res.ranked, P, test, end), aim = wish.trim() ? number(wish) : null, R = reach(m, r, c, .95, 'max'), stage = stages(m, r.p, c), Q = P.slice().sort((a, b) => a[0] - b[0]);
+    const go = projector(r, S.res.ranked, P, test, end), aim = wish.trim() ? sized(wish, P.map(p => p[1])) : null, R = reach(m, r, c, .95, 'max'), stage = stages(m, r.p, c), Q = P.slice().sort((a, b) => a[0] - b[0]);
     Object.assign(v, { at, go, now: go(at), aim, badaim: Number.isNaN(aim), goal: aim === null || Number.isNaN(aim) ? null : goal(r, go, Q, c, end, aim, at), level: R.plateau ? R.end : null, growing: ['up', 'slow'].includes(stage(end).kind) && stage(end).share > .5, long: at - end > c.L, rows: schedule(m, r.p, end, at, stepFor((at - end) * 1.6)).map(q => go(q.x)),
       others: sound(S.res.ranked, P).filter(q => q !== r && q.aicc - S.res.ranked[0].aicc <= 4) });
   }
