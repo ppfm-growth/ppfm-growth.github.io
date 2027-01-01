@@ -6,8 +6,8 @@ import { valueAt, whereIs } from './calc.js';
 const { abs, exp, max, min, sqrt, hypot } = Math;
 const mean = L => L.reduce((a, b) => a + b, 0) / L.length;
 
-// The data already fall from their highest value, by more than 10% of the range of y: only then a curve that rises and falls may take part.
-export const falling = P => { const M = new Map(); P.forEach(([x, y]) => { M.has(x) ? M.get(x).push(y) : M.set(x, [y]); }); const y = [...M].sort((a, b) => a[0] - b[0]).map(q => mean(q[1])), top = max(...y); return top - mean(y.slice(-3)) > .1 * (top - min(...y)); };
+// The data already fall from their highest value, by more than 10% of the range of y: only then a curve that rises and falls may take part. The highest of the last three values, not their mean: in data that still speed up, the mean is far below the last one.
+export const falling = P => { const M = new Map(); P.forEach(([x, y]) => { M.has(x) ? M.get(x).push(y) : M.set(x, [y]); }); const y = [...M].sort((a, b) => a[0] - b[0]).map(q => mean(q[1])), top = max(...y); return top - max(...y.slice(-3)) > .1 * (top - min(...y)); };
 export const sound = (L, P) => { const f = falling(P); return L.filter(r => r.root && !r.flags.length && (f || !USES.fall(BY_ID[r.id]))); };
 
 // Hides the last part of the measurements. null when what is left is too little for a fit.
