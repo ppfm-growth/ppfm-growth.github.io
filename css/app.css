@@ -246,3 +246,4 @@ math { font-family: var(--math); } td math, th math { font-size: 1.15em; }
 .calc-in.proj-in { align-items: end; } .calc-in.proj-in .field { flex: 0 1 15rem; } #proj-hint:empty { display: none; }
 #calc-tab .t th, #calc-tab .t td { padding-inline: .3rem; } #calc-tab .chip { padding-inline: .4rem; } .units input::placeholder { color: var(--off); }
 @media (max-width: 480px) { .brief dl { grid-template-columns: 1fr 1fr; gap: 1rem; padding: .9rem 1rem; } .brief dd { font-size: var(--t2); } .seg.main { display: flex; flex-wrap: nowrap; } .seg.main button { flex: 1; padding: 0 .3rem; } }
+#calc-rate { margin: 1.3rem 0 1.6rem; } #calc-rate .rateplot { position: relative; margin-top: .5rem; max-width: 900px; } #calc-rate svg { display: block; width: 100%; height: auto; touch-action: pan-y; } #calc-rate figcaption { margin: .3rem 0 .7rem; max-width: 72ch; }

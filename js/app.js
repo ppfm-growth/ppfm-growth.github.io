@@ -5,11 +5,11 @@ import { valueAt, inflections, reach, stages, schedule, stepFor } from '../engin
 import { projector, goal, sound } from '../engine/project.js';
 import { slips, units, suspects, gaps, dates, serials, dateOf } from '../engine/check.js';
 import { PROJ, CHECK, projPart, drawProj, projSheet, brief, within, per } from './projview.js';
-import { CALC, FORM, calcPart, drawCalc, calcSheets, refs as calcRefs } from './calcview.js';
+import { CALC, FORM, calcPart, drawCalc, calcSheets, rateData, refs as calcRefs } from './calcview.js';
 import { generate } from '../engine/generate.js';
 import { TEXT, UI, LANGS, FORCE, CURVE, meaning } from './text.js';
 import { EXAMPLES, SOURCE } from './examples.js';
-import { mainChart, forceChart, residChart, paperChart, partsChart, esc, RED, GREEN, KINDS, PART, SERIES } from './chart.js';
+import { rateChart, mainChart, forceChart, residChart, paperChart, partsChart, esc, RED, GREEN, KINDS, PART, SERIES } from './chart.js';
 import { forcesPart, actionPart, mechPart, drawForces, forceRows, lead, glyph, bare } from './forcesview.js';
 import { mathml } from './mathml.js';
 import { number as parse, rewrite, pasted, cells } from './parse.js';
@@ -296,7 +296,7 @@ function ctx() {
   const m = get(S.sel), r = analyse(m), [lo, hi] = span(), end = r && Math.min(r.G.at(-1).x, hi), cut = r && S.cut !== null ? Math.max(r.G[0].x, Math.min(S.cut, end)) : end;
   return { r, T: FORCE[S.lang], ref: t().ref, refs: TEXT[m.id].r, name: name(m.id), X: axis('x'), Y: axis('y'), q: S.q, mass: S.mass, cut, fmt, plain, pct, num: tick, lo, hi, cmp: S.cmp.map((id, i) => ({ r: analyse(get(id)), name: name(id), ...CMP[i] })) };
 }
-function calcCtx() { const r = get(S.sel); return { m: BY_ID[r.id], r, data: S.points, range: context(S.points), span: span(), form: S.calc, T: CALC[S.lang], lang: S.lang, X: axis('x'), Y: axis('y'), fmt, pct, number, cellText, P: PROJ[S.lang], rate: per(uy(), ux()) }; }
+function calcCtx() { const r = get(S.sel); return { m: BY_ID[r.id], r, data: S.points, range: context(S.points), span: span(), form: S.calc, T: CALC[S.lang], lang: S.lang, X: axis('x'), Y: axis('y'), fmt, pct, number, cellText, P: PROJ[S.lang], rate: per(uy(), ux()), ux: ux(), num: tick, plain, place, several: many() }; }
 // the 95% bands ticked below the chart, the wider one first
 const bands = r => !r.root ? [] : ['pi', 'ci'].filter(k => S.band[k]).map(k => { const m = BY_ID[r.id], seen = new Map(), at = x => { if (!seen.has(x)) { const v = valueAt(m, r, x), w = k === 'ci' ? v.mean : v.one; seen.set(x, w === null ? [NaN, NaN] : [v.y - w, v.y + w]); } return seen.get(x); }; return { kind: k, name: t()[k + '95'], lo: x => at(x)[0], hi: x => at(x)[1] }; });
 const chartBox = () => { const w = $('.plot')?.clientWidth || 760, W = Math.max(340, Math.min(1000, w)); return { W, H: Math.round(S.view === 'forces' ? Math.max(460, Math.min(680, W * .84)) : Math.max(300, Math.min(560, W * .64))) }; };
@@ -634,6 +634,7 @@ document.querySelector('.grid').addEventListener('paste', e => {
 });
 $('#result').addEventListener('click', e => {
   if (e.target.id === 'to-check') { $('#check').scrollIntoView({ block: 'center' }); return $('#check button')?.focus({ preventScroll: true }); }
+  if (e.target.id === 'rate-png') return savePng(rateChart({ ...rateData(calcCtx()), W: 900, H: 640 }, true).svg, `ppfm-${CALC[S.lang].ratef}.png`);
   if (e.target.id === 'latex') return copy(TEXT[S.sel].tex.replace(/′/g, "'").replace(/″/g, "''"));
   if (e.target.id === 'r-reset') { S.lo = S.hi = S.cut = null; drawRange(); drawChart(); showDetail(); return $('#r-hi').focus({ preventScroll: true }); }
   if (e.target.id === 'sum-go') { if (e.target.getAttribute('aria-busy') !== 'true') addSum(); return; }
